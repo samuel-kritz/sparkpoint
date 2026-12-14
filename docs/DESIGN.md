@@ -368,9 +368,110 @@ Decisions:
 - **`Reason` is sealed with one implementation for now.** Propagation adds
   an "upstream delayed" reason next to `ThresholdCrossed`, rather than one
   record with optional fields for every case.
-- **Rules are named by a `String`** until the `Rule` interface exists in the
-  next slice.
+- **Rules are named by a `String`**, the rule's `name()`, so a reason can
+  cross the RPC boundary without the client knowing any rule classes.
 - **Known limit:** `ThresholdCrossed` does not check that the measured value
   is actually on the wrong side of the threshold. Which side is "wrong"
   depends on the rule (closer than a distance, at or above an AQI), so the
   rules' own tests check it.
+
+## 6. Rules
+
+Package `rule` in `sparkpoint-core`. Each rule is its own class (Strategy)
+and judges one node, or one route, against an `Observations` set: the fire
+detections and air-quality readings the caller considers current. Rules do
+not look at the clock. Leaving out stale detections is the poller's job.
+
+```mermaid
+classDiagram
+    class NodeRule {
+        <<interface>>
+        +name() String
+        +evaluate(Node, Observations) Assessment
+    }
+    class RouteRule {
+        <<interface>>
+        +name() String
+        +evaluate(Node from, Node to, Observations) Assessment
+    }
+    class Observations {
+        <<record>>
+        List~FireDetection~ fireDetections
+        List~AirQualityReading~ airQualityReadings
+    }
+    class FireProximityRule {
+        watchRadiusKm
+        disruptionRadiusKm
+        minimumConfidence
+    }
+    class AqiThresholdRule {
+        watchAqi
+        disruptionAqi
+        monitorRangeKm
+    }
+    class AqiForecastRule {
+        watchAqi
+        forecastRangeKm
+    }
+    class RouteFireProximityRule {
+        corridorKm
+        minimumConfidence
+    }
+    NodeRule <|.. FireProximityRule
+    NodeRule <|.. AqiThresholdRule
+    NodeRule <|.. AqiForecastRule
+    RouteRule <|.. RouteFireProximityRule
+    NodeRule ..> Observations
+    RouteRule ..> Observations
+    NodeRule ..> Assessment : returns
+    RouteRule ..> Assessment : returns
+```
+
+| Rule (`name()`) | Looks at | Result |
+|---|---|---|
+| `FireProximityRule` ("fire proximity") | The nearest fire at or above the minimum confidence | `DISRUPTED` within the disruption radius, else `WATCH` within the watch radius, else clear. Never missing data: no fires is a real answer. |
+| `AqiThresholdRule` ("air quality") | The latest measured reading from the nearest monitor within range | `DISRUPTED` at or above the disruption level, else `WATCH` at or above the watch level. No monitor in range → missing data "no air monitor within 50 km". |
+| `AqiForecastRule` ("air quality forecast") | The worst forecast day from the nearest forecast area within range | `WATCH` at or above the level; never more. No forecast in range → missing data. |
+| `RouteFireProximityRule` ("route fire proximity") | The nearest fire at or above the minimum confidence, measured to the straight route line | `DISRUPTED` within the corridor, else clear. |
+
+How a node rule decides:
+
+```mermaid
+flowchart TD
+    Obs[Observations] --> Filter[Keep the relevant ones<br/>fires: confident enough<br/>AQI: right kind]
+    Filter --> Near[Find the nearest]
+    Near -->|none, or AQI source out of range| Gap{AQI rule?}
+    Gap -->|yes| Missing([missing data])
+    Gap -->|no| Clear([clear])
+    Near -->|found| Upper{crosses the upper threshold?}
+    Upper -->|yes| Disrupted([DISRUPTED + reason])
+    Upper -->|no| Lower{crosses the lower threshold?}
+    Lower -->|yes| Watch([WATCH + reason])
+    Lower -->|no| Clear
+```
+
+Decisions:
+
+- **The nearest monitor decides** (Sam's decision, 2026-12-13), even when a
+  farther monitor within range reads worse. Smoke is patchy, so the nearest
+  reading is the most representative. Rejected: the worst reading within
+  range, which flags nodes for smoke that may be up to the range limit away.
+- **Only the nearest fire is cited.** It alone decides the status, and one
+  reason per rule keeps the detail pane readable. The count of nearby fires
+  is left for the trend indicator (Milestone 4).
+- **Thresholds are inclusive.** A fire exactly on a radius is inside it, and
+  an AQI exactly at a level has reached it, matching "within" and "at or
+  above" in PLAN.md.
+- **Two interfaces, not one `Rule`.** A route has two ends rather than one
+  location; a single interface would give every rule a method it cannot use.
+- **Each rule returns an `Assessment`** holding only its own reasons and
+  missing data. Combining rules, and the chain, is propagation's job
+  (slice 4).
+- **Thresholds are constructor values.** `rules.xml` and its defaults come in
+  slice 3. Constructors reject impossible settings, such as a watch radius
+  smaller than the disruption radius.
+- **Routes have one corridor and no watch level**, as PLAN.md section 3
+  describes. A `WATCH` on a route would not propagate anyway.
+- **Known limit:** "the same monitor" means readings with exactly the same
+  coordinates. The AirNow adapter must give each monitor's readings
+  identical locations.
