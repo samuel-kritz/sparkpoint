@@ -99,7 +99,8 @@ the remote boundary is real.
 - **Adapter**: `FireDataSource` and `AirQualitySource` interfaces, each with a
   live implementation and a replay implementation. One shared contract test
   runs against every implementation.
-- **Strategy**: each rule is its own class behind a `Rule` interface.
+- **Strategy**: each rule is its own class behind a `NodeRule` or `RouteRule`
+  interface.
 - **Observer**: the engine publishes status changes to listeners; the gRPC
   service is one listener and forwards them down each client's stream.
 - **Repository**: persistence sits behind interfaces, with SQLite and in-memory
@@ -132,11 +133,12 @@ Severity order: `CLEAR < WATCH < DELAYED < DISRUPTED`. As built:
 | Rule | Triggers on |
 |---|---|
 | `FireProximityRule` | A fire detection within a watch radius or a disruption radius of a node, filtered by detection confidence. |
-| `AqiThresholdRule` | Current AQI at a node at or above a watch or disruption level. |
-| `AqiForecastRule` | Forecast AQI at or above a level (produces `WATCH` only). |
+| `AqiThresholdRule` | Current AQI at a node at or above a watch or disruption level. The nearest monitor within range decides. |
+| `AqiForecastRule` | Forecast AQI at or above a level (produces `WATCH` only). The nearest forecast area within range decides, using its worst day. |
 | `RouteFireProximityRule` | A fire detection within a corridor distance of the straight-line route between two nodes. |
 
-Thresholds live in `rules.xml`, separate from the chain definition.
+Thresholds live in `rules.xml`, separate from the chain definition. As built:
+[DESIGN.md section 6](DESIGN.md#6-rules).
 
 ### Trend indicator (not a prediction)
 
@@ -220,6 +222,8 @@ Made on 2026-12-13:
 
 - Status model in section 3 is final. Missing data stays out of the four
   statuses and is listed beside them.
+- The AQI rules use the nearest monitor (or forecast area) within range,
+  not the worst reading within range.
 
 Still open:
 
