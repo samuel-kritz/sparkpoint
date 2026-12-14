@@ -10,9 +10,10 @@ and forecasts from [EPA AirNow](https://www.airnow.gov), evaluates each location
 against configurable rules, and propagates the effects downstream. Every status
 comes with the reasons behind it. SparkPoint does not predict fire spread.
 
-**Status: early development.** The domain model and the supply-chain file
-format exist; nothing is runnable yet. See
-[samples/almond-chain.xml](samples/almond-chain.xml) for an example chain.
+**Status: early development.** The domain model, the rules, and the
+supply-chain and rules file formats exist; nothing is runnable yet. See
+[samples/almond-chain.xml](samples/almond-chain.xml) for an example chain and
+[samples/rules.xml](samples/rules.xml) for the recommended rule thresholds.
 
 - [Project plan](docs/PLAN.md): stack, milestones, how the work is organised
 - [Design](docs/DESIGN.md): architecture and diagrams, updated as the code grows

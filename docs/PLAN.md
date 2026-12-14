@@ -137,8 +137,10 @@ Severity order: `CLEAR < WATCH < DELAYED < DISRUPTED`. As built:
 | `AqiForecastRule` | Forecast AQI at or above a level (produces `WATCH` only). The nearest forecast area within range decides, using its worst day. |
 | `RouteFireProximityRule` | A fire detection within a corridor distance of the straight-line route between two nodes. |
 
-Thresholds live in `rules.xml`, separate from the chain definition. As built:
-[DESIGN.md section 6](DESIGN.md#6-rules).
+Thresholds live in `rules.xml`, separate from the chain definition. Every
+rule and value must be given; the recommended values are in
+`samples/rules.xml`. As built: [DESIGN.md section 6](DESIGN.md#6-rules) and
+[section 7](DESIGN.md#7-rules-file-format).
 
 ### Trend indicator (not a prediction)
 
@@ -224,6 +226,10 @@ Made on 2026-12-13:
   statuses and is listed beside them.
 - The AQI rules use the nearest monitor (or forecast area) within range,
   not the worst reading within range.
+- Recommended thresholds: fire watch 25 km, disruption 5 km, route corridor
+  5 km, ignoring low-confidence detections; AQI watch 101, disruption 201,
+  monitor range 50 km; forecast watch 101 within 100 km.
+- `rules.xml` has no built-in defaults: every rule and value is required.
 
 Still open:
 

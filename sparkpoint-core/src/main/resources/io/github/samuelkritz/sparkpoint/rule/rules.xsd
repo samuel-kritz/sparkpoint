@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The SparkPoint rules file format: the thresholds for the four rules.
+
+  Every rule and every threshold must be given; there are no built-in defaults (Sam's decision,
+  2026-12-13), so a forgotten rule is an error rather than a check silently switched off. The
+  recommended values are in samples/rules.xml.
+
+  This schema checks the shape of the file and the type of each value. Whether the values make
+  sense (distances above zero, a watch radius no smaller than the disruption radius) is checked
+  afterwards by the rules' own constructors, so those checks live in one place.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+    <xs:element name="rules">
+        <xs:complexType>
+            <!-- Each rule exactly once, in any order. -->
+            <xs:all>
+                <xs:element name="fireProximity" type="FireProximity"/>
+                <xs:element name="airQuality" type="AirQuality"/>
+                <xs:element name="airQualityForecast" type="AirQualityForecast"/>
+                <xs:element name="routeFireProximity" type="RouteFireProximity"/>
+            </xs:all>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:complexType name="FireProximity">
+        <xs:attribute name="watchRadiusKm" type="Kilometres" use="required"/>
+        <xs:attribute name="disruptionRadiusKm" type="Kilometres" use="required"/>
+        <xs:attribute name="minimumConfidence" type="Confidence" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="AirQuality">
+        <xs:attribute name="watchAqi" type="Aqi" use="required"/>
+        <xs:attribute name="disruptionAqi" type="Aqi" use="required"/>
+        <xs:attribute name="monitorRangeKm" type="Kilometres" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="AirQualityForecast">
+        <xs:attribute name="watchAqi" type="Aqi" use="required"/>
+        <xs:attribute name="forecastRangeKm" type="Kilometres" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="RouteFireProximity">
+        <xs:attribute name="corridorKm" type="Kilometres" use="required"/>
+        <xs:attribute name="minimumConfidence" type="Confidence" use="required"/>
+    </xs:complexType>
+
+    <!-- A plain decimal such as 25 or 12.5: no exponent, NaN or infinity. -->
+    <xs:simpleType name="Kilometres">
+        <xs:restriction base="xs:decimal"/>
+    </xs:simpleType>
+
+    <!-- A whole number that fits a Java int. -->
+    <xs:simpleType name="Aqi">
+        <xs:restriction base="xs:int"/>
+    </xs:simpleType>
+
+    <!-- The FIRMS VIIRS confidence categories. Detections below the minimum are ignored. -->
+    <xs:simpleType name="Confidence">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="low"/>
+            <xs:enumeration value="nominal"/>
+            <xs:enumeration value="high"/>
+        </xs:restriction>
+    </xs:simpleType>
+</xs:schema>

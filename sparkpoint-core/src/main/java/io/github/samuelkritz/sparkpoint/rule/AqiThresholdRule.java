@@ -18,19 +18,16 @@ import java.util.Objects;
  * <p>The nearest monitor within range speaks for the node (Sam's decision, 2026-12-13), using its
  * latest reading, even if a farther monitor in range reads worse. With no monitor in range the rule
  * reports missing data rather than calling the node clear.
+ *
+ * <p>A record, so two rules with the same thresholds are equal.
+ *
+ * @param watchAqi       an AQI at or above this puts the node on WATCH
+ * @param disruptionAqi  an AQI at or above this DISRUPTS the node; no lower than the watch level
+ * @param monitorRangeKm monitors farther than this from the node are not used
  */
-public final class AqiThresholdRule implements NodeRule {
+public record AqiThresholdRule(int watchAqi, int disruptionAqi, double monitorRangeKm) implements NodeRule {
 
-    private final int watchAqi;
-    private final int disruptionAqi;
-    private final double monitorRangeKm;
-
-    /**
-     * @param watchAqi       an AQI at or above this puts the node on WATCH
-     * @param disruptionAqi  an AQI at or above this DISRUPTS the node; no lower than the watch level
-     * @param monitorRangeKm monitors farther than this from the node are not used
-     */
-    public AqiThresholdRule(int watchAqi, int disruptionAqi, double monitorRangeKm) {
+    public AqiThresholdRule {
         RuleSupport.requireAqiLevel("watch level", watchAqi);
         RuleSupport.requireAqiLevel("disruption level", disruptionAqi);
         if (watchAqi > disruptionAqi) {
@@ -38,9 +35,6 @@ public final class AqiThresholdRule implements NodeRule {
                     + ") cannot be above the disruption level (AQI " + disruptionAqi + ")");
         }
         RuleSupport.requirePositiveKm("monitor range", monitorRangeKm);
-        this.watchAqi = watchAqi;
-        this.disruptionAqi = disruptionAqi;
-        this.monitorRangeKm = monitorRangeKm;
     }
 
     @Override
