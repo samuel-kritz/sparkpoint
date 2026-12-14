@@ -1,26 +1,16 @@
 package io.github.samuelkritz.sparkpoint.chain;
 
 import io.github.samuelkritz.sparkpoint.geo.GeoPoint;
-import java.io.IOException;
+import io.github.samuelkritz.sparkpoint.xml.SchemaCheckedXml;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.validation.Schema;
-import javax.xml.validation.SchemaFactory;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
-import org.xml.sax.ErrorHandler;
-import org.xml.sax.SAXException;
-import org.xml.sax.SAXParseException;
 
 /**
  * Reads a supply chain from the XML format defined by {@code supply-chain.xsd}.
@@ -32,10 +22,8 @@ import org.xml.sax.SAXParseException;
  */
 public final class SupplyChainXmlReader {
 
-    private static final String SCHEMA_RESOURCE = "supply-chain.xsd";
-
     /** Compiled once; a {@link Schema} is immutable and safe to share between threads. */
-    private static final Schema SCHEMA = loadSchema();
+    private static final Schema SCHEMA = SchemaCheckedXml.schema(SupplyChainXmlReader.class, "supply-chain.xsd");
 
     private SupplyChainXmlReader() {}
 
@@ -47,8 +35,7 @@ public final class SupplyChainXmlReader {
      * @throws UncheckedIOException if the stream cannot be read
      */
     public static SupplyChain read(InputStream xml) {
-        Objects.requireNonNull(xml, "xml");
-        Document document = parse(xml);
+        Document document = SchemaCheckedXml.parse(xml, SCHEMA, InvalidSupplyChainException::new);
 
         List<Node> nodes = new ArrayList<>();
         NodeList nodeElements = document.getElementsByTagName("node");
@@ -81,41 +68,6 @@ public final class SupplyChainXmlReader {
         throw new InvalidSupplyChainException(problems);
     }
 
-    /** Parses and schema-validates, so that everything read from the returned document is known to be present and well-typed. */
-    private static Document parse(InputStream xml) {
-        ProblemCollector collector = new ProblemCollector();
-        Document document;
-        try {
-            DocumentBuilder builder = newSecureFactory().newDocumentBuilder();
-            builder.setErrorHandler(collector);
-            document = builder.parse(xml);
-        } catch (SAXParseException notWellFormed) {
-            // A fatal error: the parser cannot continue, so this is the only problem there is to report.
-            throw new InvalidSupplyChainException(List.of(describe(notWellFormed)));
-        } catch (SAXException | ParserConfigurationException e) {
-            throw new IllegalStateException("could not set up the XML parser", e);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        if (!collector.problems.isEmpty()) {
-            throw new InvalidSupplyChainException(collector.problems);
-        }
-        return document;
-    }
-
-    private static DocumentBuilderFactory newSecureFactory() throws ParserConfigurationException {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setSchema(SCHEMA);
-        factory.setNamespaceAware(true);
-        // A supply-chain file may come from someone else. Refusing DOCTYPE declarations outright
-        // closes off external-entity and entity-expansion attacks, and the format has no use for them.
-        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        factory.setXIncludeAware(false);
-        factory.setExpandEntityReferences(false);
-        return factory;
-    }
-
     private static Node toNode(Element element) {
         return new Node(
                 new NodeId(element.getAttribute("id")),
@@ -124,47 +76,5 @@ public final class SupplyChainXmlReader {
                 new GeoPoint(
                         Double.parseDouble(element.getAttribute("latitude")),
                         Double.parseDouble(element.getAttribute("longitude"))));
-    }
-
-    private static Schema loadSchema() {
-        URL schema = SupplyChainXmlReader.class.getResource(SCHEMA_RESOURCE);
-        if (schema == null) {
-            throw new IllegalStateException("built-in schema " + SCHEMA_RESOURCE + " is missing from the classpath");
-        }
-        try {
-            SchemaFactory factory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            return factory.newSchema(schema);
-        } catch (SAXException e) {
-            throw new IllegalStateException("built-in schema " + SCHEMA_RESOURCE + " is not valid", e);
-        }
-    }
-
-    private static String describe(SAXParseException problem) {
-        // Schema messages start with a rule code such as "cvc-complex-type.4: ", which means nothing to a user.
-        String message = problem.getMessage().replaceFirst("^cvc-[^:]+: ", "");
-        return "line " + problem.getLineNumber() + ": " + message;
-    }
-
-    /** Gathers schema violations instead of stopping at the first one. */
-    private static final class ProblemCollector implements ErrorHandler {
-
-        private final List<String> problems = new ArrayList<>();
-
-        @Override
-        public void warning(SAXParseException warning) {
-            problems.add(describe(warning));
-        }
-
-        @Override
-        public void error(SAXParseException error) {
-            problems.add(describe(error));
-        }
-
-        @Override
-        public void fatalError(SAXParseException fatal) throws SAXParseException {
-            // Not recoverable: rethrow so parse() reports it once, on its own.
-            throw fatal;
-        }
     }
 }
