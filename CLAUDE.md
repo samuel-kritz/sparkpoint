@@ -8,10 +8,12 @@ Sam reviews every change, so the work must be easy to review.
 
 ## Current state
 
-@docs/HANDOFF.md
+The session-start hook prints the local handoff: `local/HANDOFF.md` in the
+main checkout, outside git (listed in `.git/info/exclude`) and shared by
+every worktree. It is the state of the work and what to do next.
 
 Before ending a session, or when Sam says he is stopping, run `/handoff` so
-that file is accurate for the next session.
+that file is accurate for the next session. Never commit or push it.
 
 ## Commands
 
