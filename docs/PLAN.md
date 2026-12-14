@@ -107,9 +107,10 @@ the remote boundary is real.
 - **Injected clock**: all time comes from a `java.time.Clock`, which is what
   makes replay and deterministic tests possible.
 
-### Status model (proposed, to be finalised in Milestone 2)
+### Status model (final, 2026-12-13)
 
-Severity order: `CLEAR < WATCH < DELAYED < DISRUPTED`.
+Severity order: `CLEAR < WATCH < DELAYED < DISRUPTED`. As built:
+[DESIGN.md section 5](DESIGN.md#5-status-model).
 
 - **Direct status** comes from rules on the node itself: `CLEAR`, `WATCH` (a
   lower threshold is crossed, for example a fire within the watch radius or a
@@ -122,6 +123,9 @@ Severity order: `CLEAR < WATCH < DELAYED < DISRUPTED`.
 - Every status carries its **reasons**: the rule, the evidence (which
   detection, which reading), the measured value and the threshold. The detail
   pane shows exactly these, which is the "shows why" promise of the proposal.
+- **Missing data** is not a status. When a rule cannot run at a node (for
+  example, no air monitor nearby), the gap is listed beside the status, so the
+  dashboard shows "Clear, no air-quality data" rather than a plain "Clear".
 
 ### Initial rules
 
@@ -211,6 +215,11 @@ Made on 2026-11-16:
 - Stack in section 2 approved, including gRPC in place of RMI.
 - Repository: `samuel-kritz/sparkpoint`, public.
 - Licence: MIT.
+
+Made on 2026-12-13:
+
+- Status model in section 3 is final. Missing data stays out of the four
+  statuses and is listed beside them.
 
 Still open:
 

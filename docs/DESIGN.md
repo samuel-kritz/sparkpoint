@@ -265,3 +265,112 @@ Decisions:
 - **Known roughness:** schema messages come from the JDK's XML parser. They are
   accurate but wordy, and one mistake usually produces two lines (the reason,
   then the attribute it applies to).
+
+## 5. Status model
+
+Two packages in `sparkpoint-core` describe how a node is doing.
+`observation` holds what the data sources report; `status` holds the verdict
+and why.
+
+```mermaid
+classDiagram
+    class Observation {
+        <<sealed interface>>
+        +location() GeoPoint
+        +time() Instant
+    }
+    class FireDetection {
+        <<record>>
+        GeoPoint location
+        Instant time
+        Confidence confidence
+    }
+    class AirQualityReading {
+        <<record>>
+        GeoPoint location
+        Instant time
+        int aqi
+        Kind kind
+    }
+    class Status {
+        <<enumeration>>
+        CLEAR
+        WATCH
+        DELAYED
+        DISRUPTED
+        +isMoreSevereThan(Status) boolean
+        +mostSevere(Status, Status)$ Status
+    }
+    class Reason {
+        <<sealed interface>>
+        +status() Status
+    }
+    class ThresholdCrossed {
+        <<record>>
+        String rule
+        Status status
+        Observation evidence
+        double measured
+        double threshold
+        Unit unit
+    }
+    class MissingData {
+        <<record>>
+        String rule
+        String what
+    }
+    class Assessment {
+        <<record>>
+        List~Reason~ reasons
+        List~MissingData~ missingData
+        +status() Status
+        +isComplete() boolean
+    }
+    Observation <|.. FireDetection
+    Observation <|.. AirQualityReading
+    Reason <|.. ThresholdCrossed
+    ThresholdCrossed --> Observation : evidence
+    Assessment o-- "*" Reason
+    Assessment o-- "*" MissingData
+    Assessment ..> Status : works out
+```
+
+| Type | Meaning |
+|---|---|
+| `FireDetection` | A satellite saw a fire at a place and time, with a confidence of `LOW`, `NOMINAL` or `HIGH` (the FIRMS VIIRS categories). |
+| `AirQualityReading` | The US AQI at a place and time, `OBSERVED` or `FORECAST`. Any whole number from 0 up; smoke has been reported above the published 500 ceiling. |
+| `Status` | Severity, declared in order: `CLEAR < WATCH < DELAYED < DISRUPTED`. |
+| `ThresholdCrossed` | A rule's reason: which rule, the status it raises, the observation that caused it, the measured value and the threshold, in km or AQI. |
+| `MissingData` | A rule could not run because data it needs was absent. |
+| `Assessment` | A node's reasons and missing data. Its status is the most severe reason, or `CLEAR` if there are none. |
+
+What each status means and where it comes from:
+
+| Status | Raised by | Spreads downstream? |
+|---|---|---|
+| `CLEAR` | No reasons | No |
+| `WATCH` | A rule's lower threshold at the node | No; listed in the downstream node's detail pane |
+| `DELAYED` | A disrupted or delayed upstream node or route (Milestone 2, slice 4) | Yes |
+| `DISRUPTED` | A rule's upper threshold at the node | Yes, as `DELAYED` |
+
+Decisions:
+
+- **The status is worked out from the reasons, not stored.** A status with
+  no reason, or a reason the status ignores, cannot be built.
+- **Missing data is not a status** (Sam's decision, 2026-12-13). It is listed
+  beside the status, so a node with no nearby air monitor shows as "Clear, no
+  air-quality data", never as a plain "Clear". It also never makes a node
+  look worse than the evidence says. A fifth `UNKNOWN` status was rejected:
+  a node with fire data but no AQI data would have to drop one of the two
+  facts.
+- **A rule's reason can only be `WATCH` or `DISRUPTED`.** `DELAYED` is about
+  what happens upstream, so only propagation produces it.
+- **`Reason` is sealed with one implementation for now.** Propagation adds
+  an "upstream delayed" reason next to `ThresholdCrossed`, rather than one
+  record with optional fields for every case.
+- **Rules are named by a `String`** until the `Rule` interface exists in the
+  next slice.
+- **Known limit:** `ThresholdCrossed` does not check that the measured value
+  is actually on the wrong side of the threshold. Which side is "wrong"
+  depends on the rule (closer than a distance, at or above an AQI), so the
+  rules' own tests check it.
