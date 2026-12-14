@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Recommended rule thresholds, chosen by Sam on 2026-12-13. Copy this file and adjust it; every
+  rule and every value must be present.
+
+  fireProximity       Watch a node when a fire is within 25 km: a fast fire can run about 20 km
+                      in a day, so this gives roughly a day's warning. Disrupt it within 5 km,
+                      about evacuation-warning distance. Ignore FIRMS "low" confidence detections,
+                      which are mostly false positives.
+  airQuality          The nearest monitor within 50 km decides. Watch at AQI 101, where the EPA's
+                      "Unhealthy for Sensitive Groups" begins; disrupt at 201, "Very Unhealthy".
+  airQualityForecast  Watch at a forecast AQI of 101. Forecast areas are regional and much
+                      sparser than monitors, so the nearest one within 100 km is used.
+  routeFireProximity  Disrupt a route when a fire is within 5 km of the straight line between its
+                      two nodes, with the same confidence filter as for nodes.
+
+  The xsi attribute below is only a hint that lets an editor such as IntelliJ IDEA check the file
+  as you type. SparkPoint always validates against its own built-in copy of the schema.
+-->
+<rules xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="../sparkpoint-core/src/main/resources/io/github/samuelkritz/sparkpoint/rule/rules.xsd">
+    <fireProximity watchRadiusKm="25" disruptionRadiusKm="5" minimumConfidence="nominal"/>
+    <airQuality watchAqi="101" disruptionAqi="201" monitorRangeKm="50"/>
+    <airQualityForecast watchAqi="101" forecastRangeKm="100"/>
+    <routeFireProximity corridorKm="5" minimumConfidence="nominal"/>
+</rules>

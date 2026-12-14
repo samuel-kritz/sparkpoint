@@ -255,6 +255,9 @@ flowchart LR
 
 Decisions:
 
+- **The parsing is shared.** `xml.SchemaCheckedXml` parses, refuses
+  DOCTYPE and schema-checks for every SparkPoint file format, so the
+  hardening is written once; each format keeps its own reader and exception.
 - **The reader takes an `InputStream`, not a file path.** Opening files is left
   to the caller, which keeps `sparkpoint-core` free of file handling and makes
   the reader trivially testable from strings.
@@ -400,20 +403,24 @@ classDiagram
         List~AirQualityReading~ airQualityReadings
     }
     class FireProximityRule {
+        <<record>>
         watchRadiusKm
         disruptionRadiusKm
         minimumConfidence
     }
     class AqiThresholdRule {
+        <<record>>
         watchAqi
         disruptionAqi
         monitorRangeKm
     }
     class AqiForecastRule {
+        <<record>>
         watchAqi
         forecastRangeKm
     }
     class RouteFireProximityRule {
+        <<record>>
         corridorKm
         minimumConfidence
     }
@@ -467,11 +474,110 @@ Decisions:
 - **Each rule returns an `Assessment`** holding only its own reasons and
   missing data. Combining rules, and the chain, is propagation's job
   (slice 4).
-- **Thresholds are constructor values.** `rules.xml` and its defaults come in
-  slice 3. Constructors reject impossible settings, such as a watch radius
-  smaller than the disruption radius.
+- **Thresholds are constructor values**, read from `rules.xml` (section 7).
+  Constructors reject impossible settings, such as a watch radius smaller
+  than the disruption radius.
+- **Each rule is a record**, so two rules with the same thresholds are equal.
+  That lets the rules-file tests compare whole rules, and lets later code
+  show a rule's thresholds through its accessors.
 - **Routes have one corridor and no watch level**, as PLAN.md section 3
   describes. A `WATCH` on a route would not propagate anyway.
 - **Known limit:** "the same monitor" means readings with exactly the same
   coordinates. The AirNow adapter must give each monitor's readings
   identical locations.
+
+## 7. Rules file format
+
+The rule thresholds are described in XML, separate from the chain so one set
+of thresholds can be used with many chains. The format is defined by
+`rules.xsd`, which ships inside `sparkpoint-core`, and read by
+`RulesXmlReader`, which returns a `RuleSet`. The recommended file is
+[samples/rules.xml](../samples/rules.xml).
+
+```xml
+<rules>
+    <fireProximity watchRadiusKm="25" disruptionRadiusKm="5" minimumConfidence="nominal"/>
+    <airQuality watchAqi="101" disruptionAqi="201" monitorRangeKm="50"/>
+    <airQualityForecast watchAqi="101" forecastRangeKm="100"/>
+    <routeFireProximity corridorKm="5" minimumConfidence="nominal"/>
+</rules>
+```
+
+| Element | Attribute | Allowed values | Recommended | Why |
+|---|---|---|---|---|
+| `fireProximity` | `watchRadiusKm` | Kilometres above 0, no smaller than the disruption radius | 25 | A fast fire can run about 20 km in a day, so roughly a day's warning |
+| | `disruptionRadiusKm` | Kilometres above 0 | 5 | About evacuation-warning distance |
+| | `minimumConfidence` | `low`, `nominal`, `high` | `nominal` | FIRMS low-confidence detections are mostly false positives |
+| `airQuality` | `watchAqi` | Whole number, 0 or more, no higher than the disruption level | 101 | Start of the EPA's "Unhealthy for Sensitive Groups" |
+| | `disruptionAqi` | Whole number, 0 or more | 201 | Start of "Very Unhealthy" |
+| | `monitorRangeKm` | Kilometres above 0 | 50 | Monitors are sparse in farm country |
+| `airQualityForecast` | `watchAqi` | Whole number, 0 or more | 101 | As for measured AQI |
+| | `forecastRangeKm` | Kilometres above 0 | 100 | Forecast areas are regional, much sparser than monitors |
+| `routeFireProximity` | `corridorKm` | Kilometres above 0 | 5 | As for the node disruption radius |
+| | `minimumConfidence` | `low`, `nominal`, `high` | `nominal` | As for nodes |
+
+Kilometres are plain decimals such as `25` or `12.5`. Each rule appears
+exactly once, in any order.
+
+```mermaid
+classDiagram
+    class RulesXmlReader {
+        +read(InputStream)$ RuleSet
+    }
+    class RuleSet {
+        <<record>>
+        List~NodeRule~ nodeRules
+        List~RouteRule~ routeRules
+    }
+    class InvalidRulesException {
+        +problems() List~String~
+    }
+    class SchemaCheckedXml {
+        +schema(Class, String)$ Schema
+        +parse(InputStream, Schema, problems to exception)$ Document
+    }
+    RulesXmlReader ..> SchemaCheckedXml : parses with
+    RulesXmlReader ..> RuleSet : returns
+    RulesXmlReader ..> InvalidRulesException : throws
+    RuleSet --> "3" NodeRule
+    RuleSet --> "1" RouteRule
+```
+
+Checking happens in two stages, as for the chain file:
+
+```mermaid
+flowchart LR
+    File[/rules.xml/] --> Parse[Parse + schema check]
+    Parse -->|shape is wrong| E1[InvalidRulesException<br/>problems with line numbers]
+    Parse -->|shape is right| Build[Each rule's constructor]
+    Build -->|impossible thresholds| E2[InvalidRulesException<br/>'fireProximity: the watch radius ...']
+    Build -->|ok| Rules([RuleSet])
+```
+
+Decisions:
+
+- **Every rule and every value is required** (Sam's decision, 2026-12-13).
+  There are no built-in defaults: the recommended values live in
+  `samples/rules.xml`, to be copied. A forgotten rule is an error, not a
+  check silently switched off. Rejected: values that fall back to a default
+  when left out, which hides what a file does; and leaving a rule out to
+  turn it off, which makes a typo look like a choice.
+- **The schema checks types, the constructors check sense.** The schema
+  makes sure each value is a number, a whole number or a confidence word;
+  whether it is possible (above zero, watch no stricter than disruption) is
+  left to the rules' constructors, so those checks live in one place. The
+  reader prefixes each message with the element's name. Rejected: also
+  putting ranges in the schema, which would give line numbers but duplicate
+  every check and could drift from the constructors.
+- **The reader returns a `RuleSet`**: node rules and route rules as two
+  lists, which is what propagation (slice 4) iterates over. The node rules
+  are always in the order fire, air quality, forecast, whatever the order in
+  the file, so reasons are listed the same way for every file. Rejected: a
+  record with one field per rule, which would make propagation name every
+  rule and change each time a rule is added.
+- **No XML namespace and no DOCTYPE**, as for the chain file.
+- **Known roughness:** a constructor stops at its first complaint, so a rule
+  with two impossible values reports one; fixing it reveals the other.
+  Impossible-threshold problems carry the element's name rather than a line
+  number, which is enough because each element appears once. Problems from
+  the four rules are listed together.

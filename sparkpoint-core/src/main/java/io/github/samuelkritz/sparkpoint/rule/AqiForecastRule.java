@@ -17,21 +17,17 @@ import java.util.Objects;
  *
  * <p>The nearest forecast area within range speaks for the node. If it has forecasts for several
  * days, the worst one counts: any of them reaching the level is worth watching.
+ *
+ * <p>A record, so two rules with the same thresholds are equal.
+ *
+ * @param watchAqi        a forecast AQI at or above this puts the node on WATCH
+ * @param forecastRangeKm forecast areas farther than this from the node are not used
  */
-public final class AqiForecastRule implements NodeRule {
+public record AqiForecastRule(int watchAqi, double forecastRangeKm) implements NodeRule {
 
-    private final int watchAqi;
-    private final double forecastRangeKm;
-
-    /**
-     * @param watchAqi        a forecast AQI at or above this puts the node on WATCH
-     * @param forecastRangeKm forecast areas farther than this from the node are not used
-     */
-    public AqiForecastRule(int watchAqi, double forecastRangeKm) {
+    public AqiForecastRule {
         RuleSupport.requireAqiLevel("watch level", watchAqi);
         RuleSupport.requirePositiveKm("forecast range", forecastRangeKm);
-        this.watchAqi = watchAqi;
-        this.forecastRangeKm = forecastRangeKm;
     }
 
     @Override

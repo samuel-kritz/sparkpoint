@@ -18,20 +18,17 @@ import java.util.Objects;
  * <p>Only the nearest detection at or above the minimum confidence matters, and a fire exactly on
  * the corridor's edge counts as inside it. There is no watch level: PLAN.md section 3 gives routes
  * one corridor.
+ *
+ * <p>A record, so two rules with the same thresholds are equal.
+ *
+ * @param corridorKm        a fire this close to the route or closer DISRUPTS it
+ * @param minimumConfidence detections less certain than this are ignored
  */
-public final class RouteFireProximityRule implements RouteRule {
+public record RouteFireProximityRule(double corridorKm, Confidence minimumConfidence) implements RouteRule {
 
-    private final double corridorKm;
-    private final Confidence minimumConfidence;
-
-    /**
-     * @param corridorKm        a fire this close to the route or closer DISRUPTS it
-     * @param minimumConfidence detections less certain than this are ignored
-     */
-    public RouteFireProximityRule(double corridorKm, Confidence minimumConfidence) {
+    public RouteFireProximityRule {
         RuleSupport.requirePositiveKm("corridor", corridorKm);
-        this.corridorKm = corridorKm;
-        this.minimumConfidence = Objects.requireNonNull(minimumConfidence, "minimumConfidence");
+        Objects.requireNonNull(minimumConfidence, "minimumConfidence");
     }
 
     @Override

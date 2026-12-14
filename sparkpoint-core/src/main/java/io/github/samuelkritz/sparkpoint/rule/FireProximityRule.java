@@ -17,28 +17,24 @@ import java.util.Objects;
  * <p>Only the nearest detection at or above the minimum confidence matters: it is the one that
  * decides the status, and it is the one the reason cites. A fire exactly on a radius counts as
  * inside it.
+ *
+ * <p>A record, so two rules with the same thresholds are equal.
+ *
+ * @param watchRadiusKm      a fire this close or closer puts the node on WATCH
+ * @param disruptionRadiusKm a fire this close or closer DISRUPTS the node; no larger than the watch radius
+ * @param minimumConfidence  detections less certain than this are ignored
  */
-public final class FireProximityRule implements NodeRule {
+public record FireProximityRule(double watchRadiusKm, double disruptionRadiusKm, Confidence minimumConfidence)
+        implements NodeRule {
 
-    private final double watchRadiusKm;
-    private final double disruptionRadiusKm;
-    private final Confidence minimumConfidence;
-
-    /**
-     * @param watchRadiusKm      a fire this close or closer puts the node on WATCH
-     * @param disruptionRadiusKm a fire this close or closer DISRUPTS the node; no larger than the watch radius
-     * @param minimumConfidence  detections less certain than this are ignored
-     */
-    public FireProximityRule(double watchRadiusKm, double disruptionRadiusKm, Confidence minimumConfidence) {
+    public FireProximityRule {
         RuleSupport.requirePositiveKm("watch radius", watchRadiusKm);
         RuleSupport.requirePositiveKm("disruption radius", disruptionRadiusKm);
         if (watchRadiusKm < disruptionRadiusKm) {
             throw new IllegalArgumentException("the watch radius (" + watchRadiusKm
                     + " km) cannot be smaller than the disruption radius (" + disruptionRadiusKm + " km)");
         }
-        this.watchRadiusKm = watchRadiusKm;
-        this.disruptionRadiusKm = disruptionRadiusKm;
-        this.minimumConfidence = Objects.requireNonNull(minimumConfidence, "minimumConfidence");
+        Objects.requireNonNull(minimumConfidence, "minimumConfidence");
     }
 
     @Override
