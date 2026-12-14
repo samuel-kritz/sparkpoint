@@ -4,41 +4,45 @@ The state of the work, for whoever picks it up next (a new Claude session, or
 Sam after a break). Keep it short: this file is loaded into every session.
 Update it with `/handoff` before ending a session.
 
-Last updated: 2026-11-17
+Last updated: 2026-12-13
 
 ## Where things stand
 
-- **Milestone 0** (skeleton, CI): merged (#1).
-- **Milestone 1** (core model): merged (#2, #3, #4). `main` passes
-  `./mvnw clean verify` on JDK 21 (88 tests).
-- Session workflow (this file, skills, session-start hook): merged (#7).
-- **Milestone 2** (rules and propagation): not started.
+- **Milestones 0 and 1**: merged (#1–#4).
+- **Milestone 2** (rules and propagation): slices 1–2 merged. `main` passes
+  `./mvnw clean verify` on JDK 21 (206 tests).
+  - #9 status model: `Status`, `Reason`/`ThresholdCrossed`, `MissingData`,
+    `Assessment`, observations. DESIGN.md section 5.
+  - #10 rules: `NodeRule`/`RouteRule`, `Observations` and the four rules,
+    thresholds as constructor values. DESIGN.md section 6.
 - No open pull requests. No uncommitted work.
 
 ## Waiting on Sam
 
-- Optional: delete the merged branches `m1-geo-distance` and
-  `m1-supply-chain-graph` on GitHub.
+- Optional: delete merged branches on GitHub (`m1-geo-distance`,
+  `m1-supply-chain-graph`, `m2-status-model`, `m2-rules`, `update-handoff`).
 
 ## Do next
 
-Start **Milestone 2** with `/slice`, one pull request each, branched from
-`main`:
+Continue **Milestone 2** with `/slice`, one pull request each, from `main`:
 
-1. Status model: `Status` enum, reasons, observation types
-   (`FireDetection`, `AirQualityReading`). In `docs/PLAN.md` section 3, mark
-   the status model as final rather than proposed.
-2. Rules: `Rule` interface, `FireProximityRule`, `AqiThresholdRule`,
-   `AqiForecastRule`, `RouteFireProximityRule`.
-3. `rules.xml` thresholds and its reader.
+3. `rules.xml` and its reader, in the style of `SupplyChainXmlReader`: an XSD
+   in core, `InputStream` in, DOCTYPE refused, all problems reported together.
+   It builds the four rules from DESIGN.md section 6. Ask Sam for the default
+   thresholds (radii, AQI levels, ranges, minimum confidence) before coding:
+   they are user-visible. Add a sample `samples/rules.xml`.
 4. Downstream propagation with delay estimate and chain-impact summary.
-   This is where `Route` gains transit time.
+   `Route` gains transit time; `Reason` gains an "upstream delayed" case
+   beside `ThresholdCrossed`; combine each rule's `Assessment` per node.
 
 ## Decisions
 
-- Status model: Sam approved the draft in `docs/PLAN.md` section 3 as
-  written (2026-11-17). `WATCH` does not propagate; it is only listed in the
-  downstream node's detail pane.
+- Status model final (PLAN.md section 3). `WATCH` does not propagate.
+- Missing data is listed beside the status, never a status (2026-12-13).
+- AQI rules use the nearest monitor or forecast area within range, not the
+  worst reading in range (2026-12-13).
+- Claude may squash-merge on this repo once CI is green; product pull requests
+  only after Sam says he has reviewed them (2026-12-13).
 - Still open: API keys for FIRMS and AirNow. Sam registers when Milestone 3
   starts.
 
@@ -49,12 +53,11 @@ Start **Milestone 2** with `/slice`, one pull request each, branched from
 - `main` is protected: pull request, green "Build and test", branch up to date
   (after a merge: `git merge origin/main` into each open branch, verify,
   push). The repository does not allow auto-merge.
-- Stacked pull requests conflict after the lower one is squash-merged. Prefer
-  branching each slice from `main`.
+- Branch each slice from `main`; stacked pull requests conflict after a
+  squash-merge.
+- `FireProximityRule` never reports missing data, so a failed FIRMS fetch
+  would look clear. Milestone 4's poller must record that gap.
 - This checkout commits with Sam's GitHub no-reply email (local git config).
   A fresh clone needs that set again before committing.
 - `claude-starter-kit/` is a local folder, excluded through
   `.git/info/exclude`. Leave it alone.
-- The session-start hook has fired from a branch, not yet from `main`. If a
-  new session was not told the branch and open pull requests at start, it
-  did not.
