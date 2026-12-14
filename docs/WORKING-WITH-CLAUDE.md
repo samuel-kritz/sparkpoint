@@ -14,7 +14,7 @@ what goes where.
 | What | Where it lives | Loaded |
 |---|---|---|
 | Rules that rarely change (commands, conventions, workflow) | `CLAUDE.md` | Every session, automatically |
-| Where the work stands and what is next | `docs/HANDOFF.md` | Every session (imported by `CLAUDE.md`) |
+| Where the work stands and what is next | `local/HANDOFF.md` in the main checkout, outside git | Every session (printed by the session-start hook) |
 | Why the system is built the way it is | `docs/DESIGN.md`, `docs/PLAN.md` | Only when Claude reads them |
 | What changed and why | Git history and pull request descriptions | Only when looked up |
 | How to do a repeated task | Skills in `.claude/skills/` | Name and one-line description always; the body only when used |
@@ -24,19 +24,25 @@ what goes where.
 The first two rows cost context in every session, so keep them short.
 `HANDOFF.md` should stay under about 60 lines.
 
+The handoff is a working note, not project history, so it stays out of git:
+`local/` is listed in `.git/info/exclude` (not `.gitignore`). It sits in the
+main checkout so every worktree's session finds the same file. A fresh clone
+starts without one; the first `/handoff` creates it.
+
 ## 2. The handoff routine
 
 **Ending a session**
 
-1. Type `/handoff`. Claude checks git and GitHub, rewrites `docs/HANDOFF.md`,
-   and tells you what the next session will start on.
+1. Type `/handoff`. Claude checks git and GitHub, rewrites `local/HANDOFF.md`,
+   and tells you what the next session will start on. Nothing is committed
+   or pushed.
 2. Make sure nothing is left uncommitted that you care about.
 
 **Starting a session**
 
 1. Open a new session in this folder. Three things load by themselves:
-   `CLAUDE.md`, `docs/HANDOFF.md`, and the output of the session-start hook
-   (current branch, uncommitted files, open pull requests).
+   `CLAUDE.md`, and the output of the session-start hook (current branch,
+   uncommitted files, open pull requests, then `local/HANDOFF.md`).
 2. Say what you want in one line, for example "continue with the next step in
    the handoff" or "I merged pull request 3, carry on".
 
@@ -151,7 +157,7 @@ happen every time.
 
 | Hook | When | What it does | File |
 |---|---|---|---|
-| Session start | A session opens | Prints branch, uncommitted file count and open pull requests into the session | [.claude/hooks/session-start.sh](../.claude/hooks/session-start.sh) |
+| Session start | A session opens | Prints branch, uncommitted file count, open pull requests and the local handoff into the session | [.claude/hooks/session-start.sh](../.claude/hooks/session-start.sh) |
 
 It is registered in [.claude/settings.json](../.claude/settings.json). Other
 events you might use later: after a file is edited (run a formatter), before a
@@ -169,5 +175,5 @@ Two cautions:
 - "Always do X in this project" → `CLAUDE.md`
 - "Here is how to do task Y" → a skill
 - "X must happen automatically when Z" → a hook
-- "Right now we are in the middle of W" → `docs/HANDOFF.md`
+- "Right now we are in the middle of W" → `local/HANDOFF.md` (via `/handoff`)
 - "We chose A over B because…" → `docs/DESIGN.md` or the pull request
