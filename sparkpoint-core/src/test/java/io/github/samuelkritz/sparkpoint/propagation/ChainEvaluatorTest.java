@@ -375,8 +375,8 @@ class ChainEvaluatorTest {
         @Test
         void givesTheRulesOnlyObservationsThatAreCurrentByTheClock() {
             // The clock reads PASS; the age limits are 24 hours for fires and 3 hours for air quality.
-            FireDetection fresh = fire(PASS.minus(Duration.ofHours(24)));
-            FireDetection stale = fire(PASS.minus(Duration.ofHours(25)));
+            FireDetection dayOld = fire(PASS.minus(Duration.ofHours(24)));
+            FireDetection tooOld = fire(PASS.minus(Duration.ofHours(25)));
             AirQualityReading measured = reading(PASS.minus(Duration.ofHours(3)), Kind.OBSERVED);
             AirQualityReading oldMeasurement = reading(PASS.minus(Duration.ofHours(4)), Kind.OBSERVED);
             AirQualityReading forecastToday = reading(PASS.minus(Duration.ofHours(9)), Kind.FORECAST);
@@ -384,10 +384,10 @@ class ChainEvaluatorTest {
             RecordingRules recorder = new RecordingRules();
 
             recorder.evaluator().evaluate(ALMONDS, new Observations(
-                    List.of(fresh, stale),
+                    List.of(dayOld, tooOld),
                     List.of(measured, oldMeasurement, forecastToday, forecastYesterday)));
 
-            Observations current = new Observations(List.of(fresh), List.of(measured, forecastToday));
+            Observations current = new Observations(List.of(dayOld), List.of(measured, forecastToday));
             assertThat(recorder.byNodeRule).hasSize(8).containsOnly(current);
             assertThat(recorder.byRouteRule).hasSize(8).containsOnly(current);
         }

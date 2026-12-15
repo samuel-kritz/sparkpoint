@@ -516,7 +516,7 @@ Decisions:
   describes. A `WATCH` on a route would not propagate anyway.
 - **Known limit:** when every reading near a node is too old, the AQI rules
   say "no air monitor within 50 km", though a monitor may be there with only
-  stale readings. Slice 3 reworks how missing data is reported.
+  readings past the age limit. Slice 3 reworks how missing data is reported.
 - **Known limit:** "the same monitor" means readings with exactly the same
   coordinates. The AirNow adapter must give each monitor's readings
   identical locations.

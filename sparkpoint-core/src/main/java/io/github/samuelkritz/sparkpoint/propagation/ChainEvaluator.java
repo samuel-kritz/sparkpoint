@@ -48,15 +48,15 @@ public final class ChainEvaluator {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    public ChainEvaluation evaluate(SupplyChain chain, Observations all) {
+    public ChainEvaluation evaluate(SupplyChain chain, Observations observations) {
         Objects.requireNonNull(chain, "chain");
-        Objects.requireNonNull(all, "observations");
-        Observations observations = rules.observationAgeLimits().currentAt(clock.instant(), all);
+        Objects.requireNonNull(observations, "observations");
+        Observations current = rules.observationAgeLimits().currentAt(clock.instant(), observations);
 
         Map<NodeId, List<RouteStatus>> inboundByNode = new HashMap<>();
         List<RouteStatus> routes = new ArrayList<>();
         for (Route route : chain.routes()) {
-            RouteStatus status = new RouteStatus(route, assessRoute(chain, route, observations));
+            RouteStatus status = new RouteStatus(route, assessRoute(chain, route, current));
             routes.add(status);
             inboundByNode.computeIfAbsent(route.to(), id -> new ArrayList<>()).add(status);
         }
@@ -64,7 +64,7 @@ public final class ChainEvaluator {
         Map<NodeId, NodeStatus> finished = new HashMap<>();
         for (Node node : chain.upstreamFirst()) {
             List<Reason> reasons = new ArrayList<>();
-            Assessment direct = assessNode(node, observations);
+            Assessment direct = assessNode(node, current);
             reasons.addAll(direct.reasons());
             for (RouteStatus inbound : inboundByNode.getOrDefault(node.id(), List.of())) {
                 reasons.addAll(problemsArrivingBy(inbound, finished.get(inbound.route().from())));
