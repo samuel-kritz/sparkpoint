@@ -32,6 +32,11 @@ public record RouteFireProximityRule(double corridorKm, Confidence minimumConfid
     }
 
     @Override
+    public double reachKm() {
+        return corridorKm;
+    }
+
+    @Override
     public String name() {
         return "route fire proximity";
     }

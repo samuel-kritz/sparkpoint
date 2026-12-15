@@ -154,4 +154,9 @@ class AqiThresholdRuleTest {
         assertThat(assessment.reasons()).hasSize(1);
         return (ThresholdCrossed) assessment.reasons().getFirst();
     }
+
+    @Test
+    void looksAsFarAsItsMonitorRange() {
+        assertThat(new AqiThresholdRule(101, 201, 50.0).reachKm()).isEqualTo(50.0);
+    }
 }

@@ -31,6 +31,11 @@ public record AqiForecastRule(int watchAqi, double forecastRangeKm) implements N
     }
 
     @Override
+    public double reachKm() {
+        return forecastRangeKm;
+    }
+
+    @Override
     public String name() {
         return "air quality forecast";
     }

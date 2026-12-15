@@ -31,4 +31,19 @@ class RuleSetTest {
         assertThatNullPointerException().isThrownBy(() -> new RuleSet(null, List.of(ROUTE)));
         assertThatNullPointerException().isThrownBy(() -> new RuleSet(List.of(FIRE), null));
     }
+
+    @Test
+    void reachesAsFarAsItsFarthestLookingRule() {
+        RuleSet rules = new RuleSet(
+                List.of(FIRE, new AqiThresholdRule(101, 201, 50.0), new AqiForecastRule(101, 100.0)),
+                List.of(new RouteFireProximityRule(150.0, Confidence.NOMINAL)));
+
+        assertThat(rules.reachKm()).isEqualTo(150.0);
+        assertThat(new RuleSet(List.of(FIRE), List.of(ROUTE)).reachKm()).isEqualTo(25.0);
+    }
+
+    @Test
+    void reachesNowhereWithNoRules() {
+        assertThat(new RuleSet(List.of(), List.of()).reachKm()).isZero();
+    }
 }
