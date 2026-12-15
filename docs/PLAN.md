@@ -185,12 +185,31 @@ diagrams are written.
 The first runnable demo arrives at the end of Milestone 3 (command line), and
 the first end-to-end client-server demo at the end of Milestone 6.
 
-### Replay event
+### Recorded event
 
 Proposed: the **Park Fire** (Butte and Tehama counties, California, from
 24 July 2024). It burned next to the Sacramento Valley almond belt, which
 matches the proposal's almond-and-bees example, so the sample chain and the
 demo tell one story.
+
+### Milestone 3 slices
+
+Planned 2026-12-15. One pull request each, in this order. Terms are defined
+in [CONTEXT.md](../CONTEXT.md).
+
+| # | Slice | Delivers |
+|---|---|---|
+| 0 | Docs | The decisions below, checked facts in section 7, `CONTEXT.md`, and updates to the `/slice` skill. |
+| 0b | Docs site | MkDocs Material built from the README, plan, design and glossary, with Mermaid. Built on every pull request and deployed to GitHub Pages on merge to `main`. |
+| 1 | Area of interest | Core: bounding box, and the area of interest worked out from the chain's nodes and routes, padded by the largest rule distance. |
+| 2 | Observation age | Core: required `fireDetectionMaxAgeHours` (recommended 24) and `airQualityMaxAgeHours` (recommended 3) in `rules.xml`; older observations are ignored. A forecast counts until its day ends. |
+| 3 | Source interfaces | Core `source` package: `FireDataSource` and `AirQualitySource`, returning `Fetched` or `Unavailable`. Observations carry which kinds were unavailable, and rules report that as missing data. This also closes the gap where `FireProximityRule` cannot report missing data. |
+| 4 | Recording and replay | New `sparkpoint-server` module: the recording format (a folder with a manifest, `fire-detections.csv` and `air-quality-readings.csv`), replay sources, contract tests shared by every source, and a small hand-made test recording. |
+| 5 | Command line | `evaluate chain.xml --rules rules.xml --replay <dir> --at <instant>`, printing plain text: chain impact, then nodes, then routes. |
+| 6 | Recorder | Builds a recording from the bulk files; checks in `samples/recordings/park-fire-2024/`. |
+| 7 | Timeline | The command line steps through time and prints only changes; an end-to-end golden-file test. |
+| 8 | Live FIRMS | Adapter for VIIRS NOAA-20 and NOAA-21 near-real-time data. Needs the map key; one real response is recorded as a test fixture. |
+| 9 | Live AirNow | Adapter for observations and forecasts. Needs the API key; one real response is recorded as a test fixture. |
 
 ## 6. How we work
 
@@ -207,7 +226,10 @@ demo tell one story.
 
 | Risk | Mitigation |
 |---|---|
-| FIRMS and AirNow endpoint details, archive availability for a 2024 event, and rate limits are from memory, not yet checked against the live documentation. | Verify at the start of Milestone 3 before writing the adapters. If the APIs cannot serve the archive, use a FIRMS archive download for the replay data. |
+| The live APIs cannot serve the 2024 Park Fire. AirNow retired its lat/lon historical and forecast endpoints on 30 September 2026 (they now return 410), and the FIRMS API returns 1 to 5 days per call. | Build the recording from public bulk files that need no key (checked 2026-12-15): FIRMS yearly US CSVs under `firms.modaps.eosdis.nasa.gov/data/country/` (`viirs-snpp` and `viirs-jpss1`, 2024), and AirNow hourly files `files.airnowtech.org/airnow/2024/YYYYMMDD/HourlyAQObs_*.dat`. Live AirNow uses `/aq/data/` (bounding box, UTC) and `/aq/forecast/current/`. |
+| Satellites are being retired: Suomi NPP ended in November 2026 and MODIS Terra in December 2026. | Live FIRMS uses VIIRS on NOAA-20 and NOAA-21 (near real time). S-NPP stays in the 2024 recording, where it is valid. |
+| FIRMS CSVs differ between products and over time. | Match columns by header name, not position. Accept confidence as `l/n/h` or `low/nominal/high`. Read `acq_time` as UTC `HHMM` text. The FIRMS API takes a bounding box as `west,south,east,north` and allows 5000 calls per 10 minutes. |
+| Sources publish hours after they observe, and the system asks by observation time. | Accepted as a known limit: a live run can miss detections that have been made but not yet published. |
 | AirNow monitors are sparse in rural areas, so a node may have no reading. | Treat "no data" as an explicit state shown to the user, never as `CLEAR`. |
 | Satellite detections arrive in passes, hours apart, and include false positives. | Show detection age and confidence; make the confidence filter configurable. |
 | The hand-drawn map has no geographic context. | Stretch goal: bundle simplified public-domain state outlines. |
@@ -242,7 +264,33 @@ Made on 2026-12-15:
 - The chain-impact summary counts a node as affected when it is delayed or
   disrupted. Nodes on watch are counted separately.
 
+Milestone 3, also made on 2026-12-15:
+
+- Sources are asked for observations by observation time. That they publish
+  later is a known limit (section 7).
+- A recording uses SparkPoint's own CSV format. Parsers for the external
+  formats live only in the recorder and the live adapters. A request outside
+  a recording's area or time span is answered `Unavailable`, not with an
+  empty result.
+- One air-quality reading per monitor per hour: the highest AQI across its
+  pollutants.
+- Fire detections are VIIRS only. Duplicates between satellites are kept.
+- Forecasts appear in a replay only if the bulk files contain them;
+  otherwise the forecast rule reports missing data.
+- The documentation is published as a MkDocs Material site on GitHub Pages,
+  deployed on merge to `main`. JaCoCo reports and Javadoc may be added later.
+
 Still open:
 
-- Register for the free API keys when Milestone 3 starts: NASA FIRMS map key
-  and AirNow API key. Nothing before then needs them.
+- Register for the free API keys: NASA FIRMS map key and AirNow API key.
+  Only Milestone 3 slices 8 and 9 need them.
+
+## 9. Later ideas
+
+Noted, not designed.
+
+- **Road closures.** A closure could count at any time, not only while a
+  fire is near. Routes are straight lines today, so this needs real route
+  geometry or a check against a corridor.
+- **User profiles.** A supply-chain operator and a local health user want
+  different views and thresholds from the same data.
