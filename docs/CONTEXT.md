@@ -80,6 +80,11 @@ The bounding box observations are fetched for, worked out from the supply
 chain and the largest distance any rule looks.
 _Avoid_: Region, bbox, extent
 
+**Reach**:
+How far from a node or route a rule looks for observations. The area of
+interest is padded by the largest reach of any rule.
+_Avoid_: Range, radius (for the general idea; a rule's own setting keeps its name)
+
 **Observation time**:
 When something was observed, as opposed to when the source published it.
 Sources are asked for observations by observation time.

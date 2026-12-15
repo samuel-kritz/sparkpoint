@@ -10,6 +10,12 @@ public interface NodeRule {
     String name();
 
     /**
+     * How far from a node, in kilometres, this rule looks for observations. Observations further
+     * away can never change its result.
+     */
+    double reachKm();
+
+    /**
      * Judges one node against the observations. The result holds at most this rule's reasons and
      * missing data; combining rules is the caller's job.
      */

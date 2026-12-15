@@ -38,6 +38,11 @@ public record AqiThresholdRule(int watchAqi, int disruptionAqi, double monitorRa
     }
 
     @Override
+    public double reachKm() {
+        return monitorRangeKm;
+    }
+
+    @Override
     public String name() {
         return "air quality";
     }

@@ -1,6 +1,7 @@
 package io.github.samuelkritz.sparkpoint.geo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.within;
 
@@ -185,6 +186,88 @@ class GreatCircleTest {
                     .isThrownBy(() -> GreatCircle.distanceToSegmentKm(CHICO, null, ROUTE_END));
             assertThatNullPointerException()
                     .isThrownBy(() -> GreatCircle.distanceToSegmentKm(CHICO, ROUTE_START, null));
+        }
+    }
+
+    /**
+     * A great-circle route bends towards the nearer pole, so its box can reach past both ends.
+     * Expected bulges were computed separately with Clairaut's relation: the highest latitude of
+     * the great circle leaving latitude {@code φ} on bearing {@code θ} is
+     * {@code acos(|sin θ cos φ|)}. For two ends at the same latitude it is at the midpoint, where
+     * {@code tan φmax = tan φ / cos(Δλ / 2)}.
+     */
+    @Nested
+    class BoundsOfARoute {
+
+        private static final Offset<Double> TINY = within(1e-8);
+
+        @Test
+        void anEastWestRouteBulgesNorthInTheNorthernHemisphere() {
+            // tan(40) / cos(5) gives 40.1075978 degrees at -120, halfway along.
+            BoundingBox box = GreatCircle.boundsOf(new GeoPoint(40, -125), new GeoPoint(40, -115));
+
+            assertThat(box.north()).isCloseTo(40.107597848325554, TINY);
+            assertThat(box.south()).isEqualTo(40.0);
+            assertThat(box.west()).isEqualTo(-125.0);
+            assertThat(box.east()).isEqualTo(-115.0);
+        }
+
+        @Test
+        void anEastWestRouteBulgesSouthInTheSouthernHemisphere() {
+            BoundingBox box = GreatCircle.boundsOf(new GeoPoint(-40, 10), new GeoPoint(-40, 20));
+
+            assertThat(box.south()).isCloseTo(-40.107597848325554, TINY);
+            assertThat(box.north()).isEqualTo(-40.0);
+        }
+
+        @Test
+        void theDirectionOfTravelMakesNoDifference() {
+            BoundingBox box = GreatCircle.boundsOf(new GeoPoint(40, -115), new GeoPoint(40, -125));
+
+            assertThat(box.north()).isCloseTo(40.107597848325554, TINY);
+            assertThat(box.west()).isEqualTo(-125.0);
+            assertThat(box.east()).isEqualTo(-115.0);
+        }
+
+        @Test
+        void noBulgeWhenTheHighestPointOfTheCircleIsPastTheEnd() {
+            // From (10, 0) towards (50, 60) the circle peaks at 52.14 degrees, but 77.3 degrees of arc
+            // along, beyond the end at 63.3 degrees. So the route's highest point is its end.
+            BoundingBox box = GreatCircle.boundsOf(new GeoPoint(10, 0), new GeoPoint(50, 60));
+
+            assertThat(box).isEqualTo(new BoundingBox(10, 0, 50, 60));
+        }
+
+        @Test
+        void aMostlyNorthSouthRouteIsJustItsEnds() {
+            BoundingBox box = GreatCircle.boundsOf(CHICO, SACRAMENTO);
+
+            assertThat(box).isEqualTo(new BoundingBox(38.5816, -121.8375, 39.7285, -121.4944));
+        }
+
+        @Test
+        void aRouteWithNoLengthIsItsPlace() {
+            assertThat(GreatCircle.boundsOf(CHICO, CHICO)).isEqualTo(BoundingBox.around(CHICO));
+        }
+
+        @Test
+        void rejectsARouteWhoseShortestPathCrossesTheAntimeridian() {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> GreatCircle.boundsOf(new GeoPoint(50, 170), new GeoPoint(50, -170)))
+                    .withMessageContaining("antimeridian");
+        }
+
+        @Test
+        void rejectsARouteBetweenOppositeMeridians() {
+            // Half way round in longitude: the shortest path runs over a pole or crosses the antimeridian.
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> GreatCircle.boundsOf(new GeoPoint(80, -90), new GeoPoint(80, 90)));
+        }
+
+        @Test
+        void rejectsNullArguments() {
+            assertThatNullPointerException().isThrownBy(() -> GreatCircle.boundsOf(null, CHICO));
+            assertThatNullPointerException().isThrownBy(() -> GreatCircle.boundsOf(CHICO, null));
         }
     }
 }
