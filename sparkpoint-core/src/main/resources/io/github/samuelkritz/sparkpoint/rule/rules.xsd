@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  The SparkPoint rules file format: the thresholds for the four rules.
+  The SparkPoint rules file format: the thresholds for the four rules, and how old an observation
+  may be before the rules ignore it.
 
-  Every rule and every threshold must be given; there are no built-in defaults (Sam's decision,
+  Every rule, every threshold and both age limits must be given; there are no built-in defaults (Sam's decision,
   2026-12-13), so a forgotten rule is an error rather than a check silently switched off. The
   recommended values are in samples/rules.xml.
 
@@ -20,6 +21,7 @@
                 <xs:element name="airQuality" type="AirQuality"/>
                 <xs:element name="airQualityForecast" type="AirQualityForecast"/>
                 <xs:element name="routeFireProximity" type="RouteFireProximity"/>
+                <xs:element name="observationAge" type="ObservationAge"/>
             </xs:all>
         </xs:complexType>
     </xs:element>
@@ -45,6 +47,20 @@
         <xs:attribute name="corridorKm" type="Kilometres" use="required"/>
         <xs:attribute name="minimumConfidence" type="Confidence" use="required"/>
     </xs:complexType>
+
+    <!--
+      Fire detections and measured air-quality readings older than these are ignored. A forecast has no
+      age limit: it counts until the end of the day it forecasts.
+    -->
+    <xs:complexType name="ObservationAge">
+        <xs:attribute name="fireDetectionMaxAgeHours" type="WholeHours" use="required"/>
+        <xs:attribute name="airQualityMaxAgeHours" type="WholeHours" use="required"/>
+    </xs:complexType>
+
+    <!-- A whole number of hours that fits a Java int. -->
+    <xs:simpleType name="WholeHours">
+        <xs:restriction base="xs:int"/>
+    </xs:simpleType>
 
     <!-- A plain decimal such as 25 or 12.5: no exponent, NaN or infinity. -->
     <xs:simpleType name="Kilometres">

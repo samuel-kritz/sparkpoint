@@ -13,6 +13,10 @@
                       sparser than monitors, so the nearest one within 100 km is used.
   routeFireProximity  Disrupt a route when a fire is within 5 km of the straight line between its
                       two nodes, with the same confidence filter as for nodes.
+  observationAge      Ignore fire detections more than 24 hours old: the polar-orbiting satellites
+                      pass a few times a day, so this keeps the last day of passes. Ignore measured
+                      air quality more than 3 hours old: monitors report hourly, so this allows for
+                      a missed report or two. A forecast counts until the end of its day.
 
   The xsi attribute below is only a hint that lets an editor such as IntelliJ IDEA check the file
   as you type. SparkPoint always validates against its own built-in copy of the schema.
@@ -23,4 +27,5 @@
     <airQuality watchAqi="101" disruptionAqi="201" monitorRangeKm="50"/>
     <airQualityForecast watchAqi="101" forecastRangeKm="100"/>
     <routeFireProximity corridorKm="5" minimumConfidence="nominal"/>
+    <observationAge fireDetectionMaxAgeHours="24" airQualityMaxAgeHours="3"/>
 </rules>

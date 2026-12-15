@@ -13,7 +13,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 /**
- * Reads the rule thresholds from the XML format defined by {@code rules.xsd}.
+ * Reads the rule thresholds and observation age limits from the XML format defined by {@code rules.xsd}.
  *
  * <p>Checking happens in two stages, as for the supply-chain file. The schema checks the shape of
  * the file and reports problems with line numbers. If the shape is right, each rule's constructor
@@ -50,11 +50,13 @@ public final class RulesXmlReader {
                 aqi(rule, "watchAqi"), kilometres(rule, "forecastRangeKm")));
         RouteRule route = builder.build("routeFireProximity", rule -> new RouteFireProximityRule(
                 kilometres(rule, "corridorKm"), confidence(rule, "minimumConfidence")));
+        ObservationAgeLimits ageLimits = builder.build("observationAge", limits -> new ObservationAgeLimits(
+                hours(limits, "fireDetectionMaxAgeHours"), hours(limits, "airQualityMaxAgeHours")));
 
         if (!builder.problems.isEmpty()) {
             throw new InvalidRulesException(builder.problems);
         }
-        return new RuleSet(List.of(fire, airQuality, forecast), List.of(route));
+        return new RuleSet(List.of(fire, airQuality, forecast), List.of(route), ageLimits);
     }
 
     // Attribute values come back from the DOM unnormalised, but the schema accepted surrounding
@@ -66,6 +68,10 @@ public final class RulesXmlReader {
 
     private static int aqi(Element rule, String attribute) {
         return Integer.parseInt(rule.getAttribute(attribute).strip());
+    }
+
+    private static int hours(Element limits, String attribute) {
+        return Integer.parseInt(limits.getAttribute(attribute).strip());
     }
 
     private static Confidence confidence(Element rule, String attribute) {

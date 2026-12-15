@@ -16,6 +16,7 @@ import io.github.samuelkritz.sparkpoint.observation.FireDetection.Confidence;
 import io.github.samuelkritz.sparkpoint.rule.AqiForecastRule;
 import io.github.samuelkritz.sparkpoint.rule.AqiThresholdRule;
 import io.github.samuelkritz.sparkpoint.rule.FireProximityRule;
+import io.github.samuelkritz.sparkpoint.rule.ObservationAgeLimits;
 import io.github.samuelkritz.sparkpoint.rule.RouteFireProximityRule;
 import io.github.samuelkritz.sparkpoint.rule.RuleSet;
 import java.util.List;
@@ -35,9 +36,10 @@ class AreaOfInterestTest {
             List.of(new FireProximityRule(25.0, 5.0, Confidence.NOMINAL),
                     new AqiThresholdRule(101, 201, 50.0),
                     new AqiForecastRule(101, 100.0)),
-            List.of(new RouteFireProximityRule(5.0, Confidence.NOMINAL)));
+            List.of(new RouteFireProximityRule(5.0, Confidence.NOMINAL)),
+            new ObservationAgeLimits(24, 3));
 
-    private static final RuleSet NO_RULES = new RuleSet(List.of(), List.of());
+    private static final RuleSet NO_RULES = new RuleSet(List.of(), List.of(), new ObservationAgeLimits(24, 3));
 
     @Test
     void coversEveryNodePaddedByTheFarthestAnyRuleLooks() {

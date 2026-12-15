@@ -28,19 +28,21 @@ class RulesXmlReaderTest {
                     new FireProximityRule(25.0, 5.0, Confidence.NOMINAL),
                     new AqiThresholdRule(101, 201, 50.0),
                     new AqiForecastRule(101, 100.0)),
-            List.of(new RouteFireProximityRule(5.0, Confidence.NOMINAL)));
+            List.of(new RouteFireProximityRule(5.0, Confidence.NOMINAL)),
+            new ObservationAgeLimits(24, 3));
 
     @Nested
     class AValidFile {
 
         @Test
-        void becomesTheFourRulesWithTheirThresholds() {
+        void becomesTheFourRulesWithTheirThresholdsAndTheAgeLimits() {
             RuleSet rules = read("""
                     <rules>
                         <fireProximity watchRadiusKm="30" disruptionRadiusKm="8" minimumConfidence="high"/>
                         <airQuality watchAqi="120" disruptionAqi="180" monitorRangeKm="40"/>
                         <airQualityForecast watchAqi="140" forecastRangeKm="90"/>
                         <routeFireProximity corridorKm="3" minimumConfidence="low"/>
+                        <observationAge fireDetectionMaxAgeHours="12" airQualityMaxAgeHours="2"/>
                     </rules>
                     """);
 
@@ -50,6 +52,7 @@ class RulesXmlReaderTest {
                             new AqiThresholdRule(120, 180, 40.0),
                             new AqiForecastRule(140, 90.0));
             assertThat(rules.routeRules()).containsExactly(new RouteFireProximityRule(3.0, Confidence.LOW));
+            assertThat(rules.observationAgeLimits()).isEqualTo(new ObservationAgeLimits(12, 2));
         }
 
         @Test
@@ -60,6 +63,7 @@ class RulesXmlReaderTest {
                         <airQualityForecast watchAqi="101" forecastRangeKm="100"/>
                         <airQuality watchAqi="101" disruptionAqi="201" monitorRangeKm="50"/>
                         <fireProximity watchRadiusKm="25" disruptionRadiusKm="5" minimumConfidence="nominal"/>
+                        <observationAge fireDetectionMaxAgeHours="24" airQualityMaxAgeHours="3"/>
                     </rules>
                     """);
 
@@ -121,10 +125,42 @@ class RulesXmlReaderTest {
                         <fireProximity watchRadiusKm="25" disruptionRadiusKm="5" minimumConfidence="nominal"/>
                         <airQuality watchAqi="101" disruptionAqi="201" monitorRangeKm="50"/>
                         <routeFireProximity corridorKm="5" minimumConfidence="nominal"/>
+                        <observationAge fireDetectionMaxAgeHours="24" airQualityMaxAgeHours="3"/>
                     </rules>
                     """);
 
-            assertThat(problems).singleElement().asString().startsWith("line 5: ").contains("airQualityForecast");
+            assertThat(problems).singleElement().asString().startsWith("line 6: ").contains("airQualityForecast");
+        }
+
+        @Test
+        void reportsMissingAgeLimitsSoOldObservationsAreNeverSilentlyUsed() {
+            List<String> problems = problemsIn("""
+                    <rules>
+                        <fireProximity watchRadiusKm="25" disruptionRadiusKm="5" minimumConfidence="nominal"/>
+                        <airQuality watchAqi="101" disruptionAqi="201" monitorRangeKm="50"/>
+                        <airQualityForecast watchAqi="101" forecastRangeKm="100"/>
+                        <routeFireProximity corridorKm="5" minimumConfidence="nominal"/>
+                    </rules>
+                    """);
+
+            assertThat(problems).singleElement().asString().startsWith("line 6: ").contains("observationAge");
+        }
+
+        @Test
+        void reportsAMissingAgeLimit() {
+            List<String> problems = problemsIn(withDefaultsExcept(
+                    "<observationAge fireDetectionMaxAgeHours=\"24\"/>"));
+
+            assertThat(problems)
+                    .singleElement().asString().startsWith("line 6: ").contains("'airQualityMaxAgeHours'");
+        }
+
+        @Test
+        void reportsAnAgeLimitThatIsNotAWholeNumberOfHours() {
+            List<String> problems = problemsIn(withDefaultsExcept(
+                    "<observationAge fireDetectionMaxAgeHours=\"24\" airQualityMaxAgeHours=\"1.5\"/>"));
+
+            assertThat(problems).anyMatch(problem -> problem.startsWith("line 6: ") && problem.contains("'1.5'"));
         }
 
         @Test
@@ -144,6 +180,7 @@ class RulesXmlReaderTest {
                         <airQualityForecast watchAqi="101" forecastRangeKm="100"/>
                         <routeFireProximity corridorKm="5" minimumConfidence="nominal"/>
                         <fireProximity watchRadiusKm="50" disruptionRadiusKm="10" minimumConfidence="nominal"/>
+                        <observationAge fireDetectionMaxAgeHours="24" airQualityMaxAgeHours="3"/>
                     </rules>
                     """);
 
@@ -191,6 +228,7 @@ class RulesXmlReaderTest {
                         <airQualityForecast watchAqi="101" forecastRangeKm="100"/>
                         <routeFireProximity corridorKm="5" minimumConfidence="nominal"/>
                         <earthquake magnitude="6"/>
+                        <observationAge fireDetectionMaxAgeHours="24" airQualityMaxAgeHours="3"/>
                     </rules>
                     """);
 
@@ -260,10 +298,20 @@ class RulesXmlReaderTest {
         }
 
         @Test
+        void reportsAnAgeLimitOfZero() {
+            List<String> problems = problemsIn(withDefaultsExcept(
+                    "<observationAge fireDetectionMaxAgeHours=\"0\" airQualityMaxAgeHours=\"3\"/>"));
+
+            assertThat(problems)
+                    .containsExactly("observationAge: the fire detection age limit must be at least 1 hour, but was 0");
+        }
+
+        @Test
         void reportsEveryImpossibleRuleTogetherInTheOrderTheRulesAreListedInTheDesign() {
             // Written in the reverse of that order, to show the report does not follow the file.
             List<String> problems = problemsIn("""
                     <rules>
+                        <observationAge fireDetectionMaxAgeHours="24" airQualityMaxAgeHours="0"/>
                         <routeFireProximity corridorKm="-2" minimumConfidence="nominal"/>
                         <airQualityForecast watchAqi="101" forecastRangeKm="0"/>
                         <airQuality watchAqi="201" disruptionAqi="101" monitorRangeKm="50"/>
@@ -276,7 +324,8 @@ class RulesXmlReaderTest {
                             "fireProximity: the watch radius (5.0 km) cannot be smaller than the disruption radius (25.0 km)",
                             "airQuality: the watch level (AQI 201) cannot be above the disruption level (AQI 101)",
                             "airQualityForecast: the forecast range must be a positive number of kilometres, but was 0.0",
-                            "routeFireProximity: the corridor must be a positive number of kilometres, but was -2.0");
+                            "routeFireProximity: the corridor must be a positive number of kilometres, but was -2.0",
+                            "observationAge: the air-quality age limit must be at least 1 hour, but was 0");
         }
     }
 
@@ -317,7 +366,7 @@ class RulesXmlReaderTest {
     /**
      * A complete file with Sam's defaults, one rule per line from line 2, where each replacement takes
      * the place of the default line for the same rule. Line 2 is fireProximity, 3 airQuality, 4
-     * airQualityForecast, 5 routeFireProximity.
+     * airQualityForecast, 5 routeFireProximity, 6 observationAge.
      */
     private static String withDefaultsExcept(String... replacements) {
         String[] lines = {
@@ -325,6 +374,7 @@ class RulesXmlReaderTest {
             "<airQuality watchAqi=\"101\" disruptionAqi=\"201\" monitorRangeKm=\"50\"/>",
             "<airQualityForecast watchAqi=\"101\" forecastRangeKm=\"100\"/>",
             "<routeFireProximity corridorKm=\"5\" minimumConfidence=\"nominal\"/>",
+            "<observationAge fireDetectionMaxAgeHours=\"24\" airQualityMaxAgeHours=\"3\"/>",
         };
         for (String replacement : replacements) {
             String element = replacement.substring(1, replacement.indexOf(' '));

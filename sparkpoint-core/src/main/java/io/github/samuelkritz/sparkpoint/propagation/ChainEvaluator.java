@@ -13,6 +13,7 @@ import io.github.samuelkritz.sparkpoint.status.Reason;
 import io.github.samuelkritz.sparkpoint.status.Status;
 import io.github.samuelkritz.sparkpoint.status.UpstreamDelayed;
 import io.github.samuelkritz.sparkpoint.status.UpstreamDelayed.Cause;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,8 @@ import java.util.Objects;
  * Evaluates a whole chain: runs every rule, then carries problems downstream as delays.
  *
  * <ol>
+ *   <li>Observations older than the rule set's age limits, by the clock, are dropped, so no rule sees
+ *       them.
  *   <li>Every route rule runs on every route, and every node rule on every node. A node's direct
  *       assessment is its rules' results combined, in the rule set's order.
  *   <li>Nodes are visited upstream first, so each node's feeders are finished before it. For each
@@ -38,14 +41,17 @@ import java.util.Objects;
 public final class ChainEvaluator {
 
     private final RuleSet rules;
+    private final Clock clock;
 
-    public ChainEvaluator(RuleSet rules) {
+    public ChainEvaluator(RuleSet rules, Clock clock) {
         this.rules = Objects.requireNonNull(rules, "rules");
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    public ChainEvaluation evaluate(SupplyChain chain, Observations observations) {
+    public ChainEvaluation evaluate(SupplyChain chain, Observations all) {
         Objects.requireNonNull(chain, "chain");
-        Objects.requireNonNull(observations, "observations");
+        Objects.requireNonNull(all, "observations");
+        Observations observations = rules.observationAgeLimits().currentAt(clock.instant(), all);
 
         Map<NodeId, List<RouteStatus>> inboundByNode = new HashMap<>();
         List<RouteStatus> routes = new ArrayList<>();

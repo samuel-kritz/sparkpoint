@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Everything the rules may look at in one evaluation. The caller decides what is current, for
- * example by leaving out detections older than a day; the rules judge only what they are given.
+ * Everything the rules may look at in one evaluation. The rules judge only what they are given:
+ * leaving out observations that are too old is done before them, by {@link ObservationAgeLimits}.
  *
  * @param fireDetections     satellite fire detections, in any order
  * @param airQualityReadings measured and forecast AQI readings, in any order
