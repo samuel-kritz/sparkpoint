@@ -22,7 +22,7 @@ The documentation is also published as a site:
 - [Design](docs/DESIGN.md): architecture and diagrams, updated as the code grows
 - [Glossary](docs/CONTEXT.md): the words the project uses, and the ones it avoids
 - [Original proposal](docs/PROPOSAL.md)
-- [Working with Claude Code](docs/WORKING-WITH-CLAUDE.md): how this project is built with an AI assistant, and how its work is reviewed
+- [Contributing](CONTRIBUTING.md): how changes are made, and the code conventions
 
 ## Building
 
