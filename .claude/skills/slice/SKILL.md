@@ -26,7 +26,7 @@ the slice is (for example "status model").
    or explain why no behaviour test can catch it.
 7. **Document.** Add or update the section in `docs/DESIGN.md`, with a Mermaid
    diagram where structure or flow is involved. Add any new domain term to
-   `CONTEXT.md`, and use its terms in names and text.
+   `docs/CONTEXT.md`, and use its terms in names and text.
 8. **Review before opening.** Run `/code-review` on the branch's diff against
    `origin/main`. Fix real findings, re-run step 5, and list in the pull
    request what was found and what was left alone and why.

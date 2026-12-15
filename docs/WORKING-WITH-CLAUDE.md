@@ -140,8 +140,8 @@ needed, or when you type its name with a slash.
 
 | Skill | Use it when | File |
 |---|---|---|
-| `/handoff` | Ending a session | [.claude/skills/handoff/SKILL.md](../.claude/skills/handoff/SKILL.md) |
-| `/slice <what>` | Starting a new piece of a milestone | [.claude/skills/slice/SKILL.md](../.claude/skills/slice/SKILL.md) |
+| `/handoff` | Ending a session | [.claude/skills/handoff/SKILL.md](https://github.com/samuel-kritz/sparkpoint/blob/main/.claude/skills/handoff/SKILL.md) |
+| `/slice <what>` | Starting a new piece of a milestone | [.claude/skills/slice/SKILL.md](https://github.com/samuel-kritz/sparkpoint/blob/main/.claude/skills/slice/SKILL.md) |
 
 To change how Claude does either task, edit the file. To add a skill, create
 `.claude/skills/<name>/SKILL.md` with a `name` and a `description` at the top;
@@ -157,9 +157,9 @@ happen every time.
 
 | Hook | When | What it does | File |
 |---|---|---|---|
-| Session start | A session opens | Prints branch, uncommitted file count, open pull requests and the local handoff into the session | [.claude/hooks/session-start.sh](../.claude/hooks/session-start.sh) |
+| Session start | A session opens | Prints branch, uncommitted file count, open pull requests and the local handoff into the session | [.claude/hooks/session-start.sh](https://github.com/samuel-kritz/sparkpoint/blob/main/.claude/hooks/session-start.sh) |
 
-It is registered in [.claude/settings.json](../.claude/settings.json). Other
+It is registered in [.claude/settings.json](https://github.com/samuel-kritz/sparkpoint/blob/main/.claude/settings.json). Other
 events you might use later: after a file is edited (run a formatter), before a
 command runs (block something dangerous), when Claude stops (run the tests).
 

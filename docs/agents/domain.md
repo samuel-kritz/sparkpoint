@@ -1,14 +1,16 @@
 # Domain Docs
 
-SparkPoint is single-context: one `CONTEXT.md` at the repo root, and ADRs (if
-any are written) in `docs/adr/`. Most decisions so far live in
+SparkPoint is single-context, with one difference from the layout below: the
+glossary is `docs/CONTEXT.md`, not a root `CONTEXT.md`, so that it is part of
+the documentation site (which only reads `docs/`). Do not create a root
+`CONTEXT.md`. ADRs, if any are written, go in `docs/adr/`. Most decisions so far live in
 `docs/PLAN.md` section 8 and in `docs/DESIGN.md`; read those too.
 
 How the engineering skills should consume this repo's domain documentation when exploring the codebase.
 
 ## Before exploring, read these
 
-- **`CONTEXT.md`** at the repo root, or
+- **`docs/CONTEXT.md`** (in this repo; the root by default), or
 - **`CONTEXT-MAP.md`** at the repo root if it exists: it points at one `CONTEXT.md` per context. Read each one relevant to the topic.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
 
