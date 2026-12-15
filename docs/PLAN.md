@@ -33,6 +33,7 @@ effects, enterprise multi-tenant features, and a mapping library.
 | Tests | JUnit Jupiter (JUnit 6, the current release of the JUnit 5 API), AssertJ, hand-written fakes, gRPC in-process transport, JaCoCo coverage | Fakes over mocks follows the PayStation style and keeps tests readable. |
 | CI | GitHub Actions running `./mvnw verify` on every pull request | Reviews start from a green build. |
 | Diagrams | Mermaid, embedded in Markdown | Renders on GitHub and in IntelliJ, and diffs as text in pull requests. |
+| Docs site | **Zensical** on GitHub Pages | Publishes `docs/` as a searchable site with Mermaid. Made by the Material for MkDocs team as its successor. |
 | IDE | **IntelliJ IDEA** (already installed; Community edition is sufficient) | It is the right IDE for Java and Maven, and it is JetBrains. |
 
 Alternatives considered:
@@ -195,12 +196,12 @@ demo tell one story.
 ### Milestone 3 slices
 
 Planned 2026-12-15. One pull request each, in this order. Terms are defined
-in [CONTEXT.md](../CONTEXT.md).
+in the [glossary](CONTEXT.md).
 
 | # | Slice | Delivers |
 |---|---|---|
 | 0 | Docs | The decisions below, checked facts in section 7, `CONTEXT.md`, and updates to the `/slice` skill. |
-| 0b | Docs site | MkDocs Material built from the README, plan, design and glossary, with Mermaid. Built on every pull request and deployed to GitHub Pages on merge to `main`. |
+| 0b | Docs site | Zensical site built from `docs/` (plan, design, glossary and a short home page), with Mermaid. Built on every pull request and deployed to GitHub Pages on merge to `main`. |
 | 1 | Area of interest | Core: bounding box, and the area of interest worked out from the chain's nodes and routes, padded by the largest rule distance. |
 | 2 | Observation age | Core: required `fireDetectionMaxAgeHours` (recommended 24) and `airQualityMaxAgeHours` (recommended 3) in `rules.xml`; older observations are ignored. A forecast counts until its day ends. |
 | 3 | Source interfaces | Core `source` package: `FireDataSource` and `AirQualitySource`, returning `Fetched` or `Unavailable`. Observations carry which kinds were unavailable, and rules report that as missing data. This also closes the gap where `FireProximityRule` cannot report missing data. |
@@ -233,6 +234,7 @@ in [CONTEXT.md](../CONTEXT.md).
 | AirNow monitors are sparse in rural areas, so a node may have no reading. | Treat "no data" as an explicit state shown to the user, never as `CLEAR`. |
 | Satellite detections arrive in passes, hours apart, and include false positives. | Show detection age and confidence; make the confidence filter configurable. |
 | The hand-drawn map has no geographic context. | Stretch goal: bundle simplified public-domain state outlines. |
+| Zensical is pre-1.0 (0.1.6 in December 2026); its configuration may change, and it does not check links to files outside `docs/`. | The version is pinned in `requirements-docs.txt`. CI builds with `--strict`, which fails on broken links between pages. |
 | gRPC code generation adds build complexity. | Isolated in `sparkpoint-proto`; generated code is never edited or reviewed. |
 
 ## 8. Decisions
@@ -277,8 +279,13 @@ Milestone 3, also made on 2026-12-15:
 - Fire detections are VIIRS only. Duplicates between satellites are kept.
 - Forecasts appear in a replay only if the bulk files contain them;
   otherwise the forecast rule reports missing data.
-- The documentation is published as a MkDocs Material site on GitHub Pages,
-  deployed on merge to `main`. JaCoCo reports and Javadoc may be added later.
+- The documentation is published as a site on GitHub Pages, deployed on
+  merge to `main`. It is built with Zensical, not MkDocs Material as first
+  planned: Material for MkDocs reaches end of life on 5 May 2027 and MkDocs
+  itself has had no release since August 2024 (both checked on PyPI).
+- The glossary is `docs/CONTEXT.md`, not a root `CONTEXT.md`, because the
+  site only publishes `docs/`. Links from `docs/` to files outside it use
+  full GitHub URLs. JaCoCo reports and Javadoc may be added later.
 
 Still open:
 

@@ -1,0 +1,25 @@
+# Documentation site, built with Zensical (https://zensical.org).
+# Only files under docs/ are published. Link to anything outside docs/
+# (samples, .claude, source) with a full GitHub URL: Zensical neither
+# publishes those files nor warns about relative links to them.
+
+[project]
+site_name = "SparkPoint"
+site_description = "Maps wildfire and smoke exposure onto a supply chain."
+site_url = "https://samuel-kritz.github.io/sparkpoint/"
+repo_url = "https://github.com/samuel-kritz/sparkpoint"
+docs_dir = "docs"
+site_dir = "site"
+nav = [
+  { "Home" = "index.md" },
+  { "Plan" = "PLAN.md" },
+  { "Design" = "DESIGN.md" },
+  { "Glossary" = "CONTEXT.md" },
+  { "Working with Claude Code" = "WORKING-WITH-CLAUDE.md" },
+  { "Original proposal" = "PROPOSAL.md" },
+]
+
+[project.markdown_extensions]
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]

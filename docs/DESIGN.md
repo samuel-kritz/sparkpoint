@@ -85,6 +85,20 @@ produces a JaCoCo coverage report per module. `sparkpoint-core` additionally
 fails the build below 90% line or 85% branch coverage. GitHub Actions runs the
 same command on every pull request.
 
+The documentation site is built from `docs/` by Zensical, configured in
+`zensical.toml` at the root, with the version pinned in
+`requirements-docs.txt`. A second workflow, `docs.yml`, builds it with
+`--strict` on every pull request and deploys it to GitHub Pages on a push to
+`main`.
+
+```mermaid
+flowchart LR
+    Docs[docs/*.md] --> Build[zensical build --strict]
+    Config[zensical.toml] --> Build
+    Build -->|pull request| Check{links OK?}
+    Build -->|push to main| Pages[GitHub Pages]
+```
+
 ## 2. Geographic model
 
 `GeoPoint` (in `sparkpoint-core`, package `geo`) is a latitude/longitude pair in
@@ -215,7 +229,7 @@ Decisions:
 
 A chain is described in XML. The format is defined by `supply-chain.xsd`, which
 ships inside `sparkpoint-core`, and read by `SupplyChainXmlReader`. A complete
-example is [samples/almond-chain.xml](../samples/almond-chain.xml).
+example is [samples/almond-chain.xml](https://github.com/samuel-kritz/sparkpoint/blob/main/samples/almond-chain.xml).
 
 ```xml
 <supplyChain>
@@ -509,7 +523,7 @@ The rule thresholds are described in XML, separate from the chain so one set
 of thresholds can be used with many chains. The format is defined by
 `rules.xsd`, which ships inside `sparkpoint-core`, and read by
 `RulesXmlReader`, which returns a `RuleSet`. The recommended file is
-[samples/rules.xml](../samples/rules.xml).
+[samples/rules.xml](https://github.com/samuel-kritz/sparkpoint/blob/main/samples/rules.xml).
 
 ```xml
 <rules>

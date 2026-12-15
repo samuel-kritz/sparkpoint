@@ -2,7 +2,7 @@
 
 Client-server desktop tool that maps wildfire and smoke exposure onto a
 user-defined supply chain. Roadmap: [docs/PLAN.md](docs/PLAN.md). Design:
-[docs/DESIGN.md](docs/DESIGN.md). Glossary: [CONTEXT.md](CONTEXT.md); use its
+[docs/DESIGN.md](docs/DESIGN.md). Glossary: [docs/CONTEXT.md](docs/CONTEXT.md); use its
 terms in code, docs and pull requests.
 
 Sam reviews every change, so the work must be easy to review.
@@ -64,7 +64,7 @@ The five default labels (`needs-triage`, `needs-info`, `ready-for-agent`,
 
 ### Domain docs
 
-Single-context: root `CONTEXT.md`. See `docs/agents/domain.md`.
+Single-context: one glossary at `docs/CONTEXT.md`. See `docs/agents/domain.md`.
 
 ## Secrets
 

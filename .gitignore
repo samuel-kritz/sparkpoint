@@ -20,3 +20,7 @@ sparkpoint-local.properties
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Documentation site build output and local Python environment
+site/
+.venv/
