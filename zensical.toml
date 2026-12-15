@@ -10,12 +10,16 @@ site_url = "https://samuel-kritz.github.io/sparkpoint/"
 repo_url = "https://github.com/samuel-kritz/sparkpoint"
 docs_dir = "docs"
 site_dir = "site"
+# docs/agents/ configures the AI agent skills; it stays in docs/ because the
+# skills look for it there, but it is not part of the site.
+exclude_docs = """
+agents/
+"""
 nav = [
   { "Home" = "index.md" },
   { "Plan" = "PLAN.md" },
   { "Design" = "DESIGN.md" },
   { "Glossary" = "CONTEXT.md" },
-  { "Working with Claude Code" = "WORKING-WITH-CLAUDE.md" },
   { "Original proposal" = "PROPOSAL.md" },
 ]
 
