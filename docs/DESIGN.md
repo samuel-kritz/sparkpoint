@@ -151,6 +151,9 @@ classDiagram
         <<record>>
         NodeId from
         NodeId to
+        double transitHours
+        OptionalDouble delayHours
+        +delayIfCutOffHours() double
     }
     class NodeId {
         <<record>>
@@ -186,7 +189,7 @@ everything, so any `SupplyChain` that exists is usable. It rejects:
 | No nodes | `a supply chain needs at least one node` |
 | Repeated node id | `node id 'farm' is used more than once` |
 | Route to or from a missing node | `route farm -> ghost ends at unknown node 'ghost'` |
-| Repeated route | `route farm -> shop is listed more than once` |
+| Repeated route (same two ends, whatever their times) | `route farm -> shop is listed more than once` |
 | Cycle | `routes form a cycle, so nothing in it comes first: a -> b -> c -> a` |
 
 Decisions:
@@ -200,8 +203,11 @@ Decisions:
   node's upstream statuses are known before its own. Ties are broken by the
   order nodes appear in the file, so the result is deterministic.
 - **`NodeType` is descriptive only.** No rule behaves differently by type.
-- **A `Route` carries only its two ends for now.** Transit time and priority
-  are added when the delay estimate in Milestone 2 needs them.
+- **A `Route` has a transit time and an optional delay estimate** (Milestone
+  2, slice 4), both in hours, zero or more. They feed the delay estimate in
+  [section 8](#8-propagation). A route is still identified by its two ends:
+  the same ends listed twice with different times are a repeat. Priority
+  was not added, because nothing uses it yet.
 - **The chain is immutable.** It is shared between the polling threads and the
   RPC threads later, and an immutable object needs no locking.
 
@@ -218,7 +224,7 @@ example is [samples/almond-chain.xml](../samples/almond-chain.xml).
         <node id="huller" name="Orland Huller" type="processor" latitude="39.7474" longitude="-122.1964"/>
     </nodes>
     <routes>
-        <route from="orchard" to="huller"/>
+        <route from="orchard" to="huller" transitHours="0.75"/>
     </routes>
 </supplyChain>
 ```
@@ -231,6 +237,8 @@ example is [samples/almond-chain.xml](../samples/almond-chain.xml).
 | `node/@latitude` | Decimal degrees, -90 to 90, north positive |
 | `node/@longitude` | Decimal degrees, -180 to 180, east positive |
 | `route/@from`, `route/@to` | The id of a node; goods flow from `from` to `to` |
+| `route/@transitHours` | Required. Hours goods normally take on the route, zero or more; `1.5` is allowed |
+| `route/@delayHours` | Optional. Your own estimate of how late goods at `to` are if the route or `from` is cut off; used instead of `transitHours` in the delay estimate |
 
 The `routes` section is optional.
 
@@ -331,7 +339,14 @@ classDiagram
     }
     Observation <|.. FireDetection
     Observation <|.. AirQualityReading
+    class UpstreamDelayed {
+        <<record>>
+        Route route
+        Cause cause
+        double delayHours
+    }
     Reason <|.. ThresholdCrossed
+    Reason <|.. UpstreamDelayed
     ThresholdCrossed --> Observation : evidence
     Assessment o-- "*" Reason
     Assessment o-- "*" MissingData
@@ -344,6 +359,7 @@ classDiagram
 | `AirQualityReading` | The US AQI at a place and time, `OBSERVED` or `FORECAST`. Any whole number from 0 up; smoke has been reported above the published 500 ceiling. |
 | `Status` | Severity, declared in order: `CLEAR < WATCH < DELAYED < DISRUPTED`. |
 | `ThresholdCrossed` | A rule's reason: which rule, the status it raises, the observation that caused it, the measured value and the threshold, in km or AQI. |
+| `UpstreamDelayed` | A problem reaches the node by an inbound route: the node at its start is `UPSTREAM_DISRUPTED` or `UPSTREAM_DELAYED`, or the route is `ROUTE_DISRUPTED`. Always `DELAYED`, with the estimated delay in hours. See [section 8](#8-propagation). |
 | `MissingData` | A rule could not run because data it needs was absent. |
 | `Assessment` | A node's reasons and missing data. Its status is the most severe reason, or `CLEAR` if there are none. |
 
@@ -353,7 +369,7 @@ What each status means and where it comes from:
 |---|---|---|
 | `CLEAR` | No reasons | No |
 | `WATCH` | A rule's lower threshold at the node | No; listed in the downstream node's detail pane |
-| `DELAYED` | A disrupted or delayed upstream node or route (Milestone 2, slice 4) | Yes |
+| `DELAYED` | A disrupted or delayed upstream node, or a disrupted inbound route ([section 8](#8-propagation)) | Yes |
 | `DISRUPTED` | A rule's upper threshold at the node | Yes, as `DELAYED` |
 
 Decisions:
@@ -368,9 +384,10 @@ Decisions:
   facts.
 - **A rule's reason can only be `WATCH` or `DISRUPTED`.** `DELAYED` is about
   what happens upstream, so only propagation produces it.
-- **`Reason` is sealed with one implementation for now.** Propagation adds
-  an "upstream delayed" reason next to `ThresholdCrossed`, rather than one
-  record with optional fields for every case.
+- **`Reason` is sealed, with one record per kind of reason**:
+  `ThresholdCrossed` from the rules and `UpstreamDelayed` from propagation,
+  rather than one record with optional fields for every case. A `switch`
+  over a `Reason` must handle both.
 - **Rules are named by a `String`**, the rule's `name()`, so a reason can
   cross the RPC boundary without the client knowing any rule classes.
 - **Known limit:** `ThresholdCrossed` does not check that the measured value
@@ -581,3 +598,141 @@ Decisions:
   Impossible-threshold problems carry the element's name rather than a line
   number, which is enough because each element appears once. Problems from
   the four rules are listed together.
+
+## 8. Propagation
+
+Package `propagation` in `sparkpoint-core` evaluates the whole chain at
+once: every rule on every node and route, then problems carried downstream
+as delays, and a summary. The poller in Milestone 4 will call it once per
+poll cycle.
+
+```mermaid
+classDiagram
+    class ChainEvaluator {
+        +ChainEvaluator(RuleSet)
+        +evaluate(SupplyChain, Observations) ChainEvaluation
+    }
+    class ChainEvaluation {
+        <<record>>
+        List~NodeStatus~ nodes
+        List~RouteStatus~ routes
+        +node(NodeId) NodeStatus
+        +route(NodeId, NodeId) RouteStatus
+        +impact() ChainImpact
+    }
+    class NodeStatus {
+        <<record>>
+        Node node
+        Assessment assessment
+        +status() Status
+        +delayHours() OptionalDouble
+    }
+    class RouteStatus {
+        <<record>>
+        Route route
+        Assessment assessment
+        +status() Status
+    }
+    class ChainImpact {
+        <<record>>
+        int nodes
+        int disrupted
+        int delayed
+        int watch
+        int clear
+        int incomplete
+        OptionalDouble longestDelayHours
+        +affected() int
+    }
+    ChainEvaluator --> RuleSet
+    ChainEvaluator ..> ChainEvaluation : returns
+    ChainEvaluation o-- "*" NodeStatus
+    ChainEvaluation o-- "*" RouteStatus
+    ChainEvaluation ..> ChainImpact : works out
+    NodeStatus --> Assessment
+    RouteStatus --> Assessment
+```
+
+How one evaluation runs:
+
+```mermaid
+flowchart TD
+    Start([chain, rules, observations]) --> Routes[Run every route rule on every route]
+    Routes --> Order[Visit nodes upstream first]
+    Order --> Direct[Run every node rule on the node and combine the results]
+    Direct --> Inbound{For each inbound route}
+    Inbound -->|route disrupted| R[Add UpstreamDelayed ROUTE_DISRUPTED]
+    Inbound -->|start node disrupted| D[Add UpstreamDelayed UPSTREAM_DISRUPTED]
+    Inbound -->|start node delayed| L[Add UpstreamDelayed UPSTREAM_DELAYED]
+    Inbound -->|start node clear or on watch, route clear| N[Nothing]
+    R & D & L & N --> Next{More nodes?}
+    Next -->|yes| Order
+    Next -->|no| Result([ChainEvaluation, in the chain's order])
+```
+
+### Delay estimate
+
+The delay through an inbound route is **the delay already at its start
+node (zero if none) plus the hours the route adds when cut off**. The route
+adds its `delayHours` if the chain file gives one, otherwise its
+`transitHours`, the time to send a replacement. A node's delay is the
+largest over its inbound routes, so it is the longest re-ship path from any
+problem upstream.
+
+Worked example with the test chain in `ChainEvaluatorTest`:
+
+```mermaid
+flowchart LR
+    bees -->|24 h| chico
+    bees -->|24 h| vina
+    chico -->|2 h| huller
+    vina -->|3 h| huller
+    huller -->|3 h| processor
+    processor -->|2 h| cold[cold store]
+    cold -->|2 h| port
+    processor -->|2 h| restaurant
+```
+
+| Problem | huller | processor | port |
+|---|---|---|---|
+| Chico disrupted | 2 h | 2 + 3 = 5 h | 5 + 2 + 2 = 9 h |
+| Bees disrupted | max(24 + 2, 24 + 3) = 27 h | 30 h | 34 h |
+| Chico disrupted, `huller -> processor` has `delayHours="48"` | 2 h | 2 + 48 = 50 h | 54 h |
+
+Decisions:
+
+- **Re-ship time by default, the user's estimate when given** (Sam's
+  decision, 2026-12-15). Every route needs `transitHours`; `delayHours` is
+  optional and replaces it in the sum. The estimate is a lower bound for
+  planning, not a prediction of how long the problem lasts. Rejected:
+  making every route carry a user-guessed delay (a number to invent for
+  each route before anything works), and giving no number at all (PLAN.md
+  promises an estimate).
+- **The slowest path decides.** Where a node is reached by two paths from
+  one problem, it is as late as the later of the two. Every path is still
+  listed as its own reason, so the detail pane can show both.
+- **Any one problem input delays a node.** A huller fed by two orchards is
+  delayed when either is disrupted. Modelling spare capacity or alternative
+  suppliers was rejected for now: the chain file cannot describe it.
+- **A node keeps its own status if that is worse.** A disrupted node that
+  is also downstream of a problem stays `DISRUPTED`, lists the
+  `UpstreamDelayed` reason too, and passes its delay on, so the nodes after
+  it count from the furthest problem.
+- **A disrupted route and a disrupted start node are separate reasons.**
+  Both are listed, with the same delay, so neither piece of evidence is
+  hidden.
+- **The delay is worked out from the reasons, not stored**, the same as the
+  status, so the two cannot disagree.
+- **`WATCH` and missing data stay where they were found.** Neither is
+  passed downstream (PLAN.md section 3).
+- **Affected means delayed or disrupted** (Sam's decision, 2026-12-15).
+  `ChainImpact` counts nodes on watch separately, plus nodes with missing
+  data, and the longest delay. Example: "6 of 8 nodes affected (1
+  disrupted, 5 delayed); longest delay 9 h".
+- **Results come back in the chain's order**, not the evaluation order, so
+  the dashboard's table matches the file.
+- **Known limits:** the "listed in the downstream node's detail pane" part
+  of the `WATCH` rule is left to the dashboard, which can look upstream
+  using the chain. Lookups by id scan a list; chains have tens of nodes,
+  not thousands. Changing a route's `delayHours` from the dashboard comes
+  with Milestone 6; for now it is set in the chain file.

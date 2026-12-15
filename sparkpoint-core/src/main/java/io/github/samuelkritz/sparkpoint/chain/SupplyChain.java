@@ -75,8 +75,9 @@ public final class SupplyChain {
             downstream.put(id, new ArrayList<>());
         }
 
-        Set<Route> usableRoutes = new LinkedHashSet<>();
-        Set<Route> repeatedRoutes = new HashSet<>();
+        // Keyed by the two ends, not the whole route: the same ends with different times are still a repeat.
+        Map<List<NodeId>, Route> usableRoutes = new LinkedHashMap<>();
+        Set<List<NodeId>> repeatedRoutes = new HashSet<>();
         for (Route route : routes) {
             boolean fromIsKnown = nodesById.containsKey(route.from());
             boolean toIsKnown = nodesById.containsKey(route.to());
@@ -89,8 +90,9 @@ public final class SupplyChain {
             if (!fromIsKnown || !toIsKnown) {
                 continue;
             }
-            if (!usableRoutes.add(route)) {
-                if (repeatedRoutes.add(route)) {
+            List<NodeId> ends = List.of(route.from(), route.to());
+            if (usableRoutes.putIfAbsent(ends, route) != null) {
+                if (repeatedRoutes.add(ends)) {
                     problems.add("route " + route + " is listed more than once");
                 }
                 continue;
@@ -109,7 +111,7 @@ public final class SupplyChain {
         if (!problems.isEmpty()) {
             throw new InvalidSupplyChainException(problems);
         }
-        return new SupplyChain(nodesById, List.copyOf(usableRoutes), upstream, downstream, upstreamFirst);
+        return new SupplyChain(nodesById, List.copyOf(usableRoutes.values()), upstream, downstream, upstreamFirst);
     }
 
     /** Every node, in the order given. */

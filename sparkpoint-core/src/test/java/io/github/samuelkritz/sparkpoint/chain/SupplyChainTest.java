@@ -7,8 +7,11 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.samuelkritz.sparkpoint.geo.GeoPoint;
 import java.util.List;
+import java.util.OptionalDouble;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class SupplyChainTest {
 
@@ -180,6 +183,16 @@ class SupplyChainTest {
         }
 
         @Test
+        void cannotListTheSameRouteTwiceEvenWithDifferentTimes() {
+            // Which journey time would apply? A route is identified by its two ends alone.
+            List<Route> routes = List.of(
+                    new Route(id("farm"), id("shop"), 2.0), new Route(id("farm"), id("shop"), 5.0));
+
+            assertThat(problemsWith(List.of(plain("farm"), plain("shop")), routes))
+                    .containsExactly("route farm -> shop is listed more than once");
+        }
+
+        @Test
         void cannotContainACycle() {
             List<Node> nodes = List.of(plain("a"), plain("b"), plain("c"));
             List<Route> routes = List.of(route("a", "b"), route("b", "c"), route("c", "a"));
@@ -274,8 +287,52 @@ class SupplyChainTest {
 
         @Test
         void aRouteNeedsBothEnds() {
-            assertThatNullPointerException().isThrownBy(() -> new Route(null, id("shop")));
-            assertThatNullPointerException().isThrownBy(() -> new Route(id("farm"), null));
+            assertThatNullPointerException().isThrownBy(() -> new Route(null, id("shop"), 1.0));
+            assertThatNullPointerException().isThrownBy(() -> new Route(id("farm"), null, 1.0));
+            assertThatNullPointerException()
+                    .isThrownBy(() -> new Route(id("farm"), id("shop"), 1.0, null));
+        }
+
+        @Test
+        void aRouteWithoutAnEstimateUsesItsTransitTimeIfCutOff() {
+            Route route = new Route(id("farm"), id("shop"), 2.5);
+
+            assertThat(route.transitHours()).isEqualTo(2.5);
+            assertThat(route.delayHours()).isEmpty();
+            assertThat(route.delayIfCutOffHours()).isEqualTo(2.5);
+        }
+
+        @Test
+        void aRouteWithAnEstimateUsesItInsteadOfItsTransitTime() {
+            Route route = new Route(id("farm"), id("shop"), 2.5, OptionalDouble.of(48.0));
+
+            assertThat(route.delayHours()).hasValue(48.0);
+            assertThat(route.delayIfCutOffHours()).isEqualTo(48.0);
+        }
+
+        @Test
+        void aRouteMayTakeNoTimeAtAll() {
+            // Two buildings on one site: goods move between them, but not in any time worth counting.
+            assertThat(new Route(id("farm"), id("shop"), 0.0, OptionalDouble.of(0.0)).delayIfCutOffHours())
+                    .isZero();
+        }
+
+        @ParameterizedTest
+        @ValueSource(doubles = {-1.0, Double.NaN, Double.POSITIVE_INFINITY})
+        void aRouteNeedsARealTransitTime(double hours) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new Route(id("farm"), id("shop"), hours))
+                    .withMessageContaining("transit time")
+                    .withMessageContaining("farm -> shop");
+        }
+
+        @ParameterizedTest
+        @ValueSource(doubles = {-1.0, Double.NaN, Double.POSITIVE_INFINITY})
+        void aRouteNeedsARealDelayEstimate(double hours) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new Route(id("farm"), id("shop"), 1.0, OptionalDouble.of(hours)))
+                    .withMessageContaining("delay estimate")
+                    .withMessageContaining("farm -> shop");
         }
 
         @Test
@@ -304,7 +361,8 @@ class SupplyChainTest {
         return node(id, id, NodeType.OTHER, 0, 0);
     }
 
+    /** A route where only its ends matter to the test. */
     private static Route route(String from, String to) {
-        return new Route(new NodeId(from), new NodeId(to));
+        return new Route(new NodeId(from), new NodeId(to), 1.0);
     }
 }

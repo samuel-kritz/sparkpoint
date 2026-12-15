@@ -116,6 +116,27 @@ class AssessmentTest {
     }
 
     @Test
+    void combinesSeveralByListingTheirReasonsAndMissingDataInOrder() {
+        Assessment fire = new Assessment(List.of(FIRE_WATCH), List.of());
+        Assessment air = new Assessment(List.of(), List.of(NO_MONITOR));
+        Assessment forecast = new Assessment(List.of(SMOKE_FORECAST, FIRE_DISRUPTION), List.of());
+
+        Assessment combined = Assessment.combine(List.of(fire, air, forecast));
+
+        assertThat(combined.reasons()).containsExactly(FIRE_WATCH, SMOKE_FORECAST, FIRE_DISRUPTION);
+        assertThat(combined.missingData()).containsExactly(NO_MONITOR);
+        assertThat(combined.status()).isEqualTo(Status.DISRUPTED);
+    }
+
+    @Test
+    void combiningNothingIsClearAndComplete() {
+        Assessment combined = Assessment.combine(List.of());
+
+        assertThat(combined.status()).isEqualTo(Status.CLEAR);
+        assertThat(combined.isComplete()).isTrue();
+    }
+
+    @Test
     void needsBothLists() {
         assertThatNullPointerException().isThrownBy(() -> new Assessment(null, List.of())).withMessage("reasons");
         assertThatNullPointerException()

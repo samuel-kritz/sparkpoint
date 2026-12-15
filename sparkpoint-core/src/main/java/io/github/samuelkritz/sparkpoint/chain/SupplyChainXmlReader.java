@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.OptionalDouble;
 import javax.xml.validation.Schema;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -49,7 +50,7 @@ public final class SupplyChainXmlReader {
         for (int i = 0; i < routeElements.getLength(); i++) {
             Element element = (Element) routeElements.item(i);
             try {
-                routes.add(new Route(new NodeId(element.getAttribute("from")), new NodeId(element.getAttribute("to"))));
+                routes.add(toRoute(element));
             } catch (IllegalArgumentException routeToItself) {
                 // The one rule Route enforces itself. Record it and carry on, so that it is reported
                 // together with whatever SupplyChain finds rather than instead of it.
@@ -66,6 +67,18 @@ public final class SupplyChainXmlReader {
             problems.addAll(invalid.problems());
         }
         throw new InvalidSupplyChainException(problems);
+    }
+
+    private static Route toRoute(Element element) {
+        // The schema has already checked that the hours are decimals of zero or more.
+        OptionalDouble delayHours = element.hasAttribute("delayHours")
+                ? OptionalDouble.of(Double.parseDouble(element.getAttribute("delayHours")))
+                : OptionalDouble.empty();
+        return new Route(
+                new NodeId(element.getAttribute("from")),
+                new NodeId(element.getAttribute("to")),
+                Double.parseDouble(element.getAttribute("transitHours")),
+                delayHours);
     }
 
     private static Node toNode(Element element) {
