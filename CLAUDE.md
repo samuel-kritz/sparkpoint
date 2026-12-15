@@ -2,7 +2,8 @@
 
 Client-server desktop tool that maps wildfire and smoke exposure onto a
 user-defined supply chain. Roadmap: [docs/PLAN.md](docs/PLAN.md). Design:
-[docs/DESIGN.md](docs/DESIGN.md).
+[docs/DESIGN.md](docs/DESIGN.md). Glossary: [CONTEXT.md](CONTEXT.md); use its
+terms in code, docs and pull requests.
 
 Sam reviews every change, so the work must be easy to review.
 
@@ -48,6 +49,22 @@ Always use the wrapper (`./mvnw`); Maven is not installed globally.
 - New modules are added to the parent POM only when they first have content.
 - Add a dependency only when code in the same pull request uses it; look up
   the current version on Maven Central instead of guessing.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in this repo's GitHub Issues, used through `gh`. See
+`docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels (`needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `CONTEXT.md`. See `docs/agents/domain.md`.
 
 ## Secrets
 
