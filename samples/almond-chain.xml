@@ -8,6 +8,11 @@
 
   The places are real towns, but the businesses are invented and the coordinates are town centres.
 
+  transitHours are rough driving times. If a route, or the place it starts from, is cut off, the
+  places downstream are delayed by the time to send a replacement: the transit hours added up. A
+  delayHours attribute replaces that with your own estimate, as on the Chico bee route, where finding
+  other hives in pollination season would take about three days, not an 11-hour drive.
+
   The xsi attribute below is only a hint that lets an editor such as IntelliJ IDEA check the file
   as you type. SparkPoint always validates against its own built-in copy of the schema.
 -->
@@ -24,13 +29,13 @@
         <node id="restaurant" name="San Francisco Restaurant" type="customer" latitude="37.7749" longitude="-122.4194"/>
     </nodes>
     <routes>
-        <route from="bees" to="orchard-chico"/>
-        <route from="bees" to="orchard-vina"/>
-        <route from="orchard-chico" to="huller"/>
-        <route from="orchard-vina" to="huller"/>
-        <route from="huller" to="processor"/>
-        <route from="processor" to="cold-store"/>
-        <route from="cold-store" to="port"/>
-        <route from="processor" to="restaurant"/>
+        <route from="bees" to="orchard-chico" transitHours="11" delayHours="72"/>
+        <route from="bees" to="orchard-vina" transitHours="11"/>
+        <route from="orchard-chico" to="huller" transitHours="0.75"/>
+        <route from="orchard-vina" to="huller" transitHours="0.5"/>
+        <route from="huller" to="processor" transitHours="2"/>
+        <route from="processor" to="cold-store" transitHours="1"/>
+        <route from="cold-store" to="port" transitHours="1.5"/>
+        <route from="processor" to="restaurant" transitHours="2"/>
     </routes>
 </supplyChain>

@@ -14,8 +14,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.OptionalDouble;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class SupplyChainXmlReaderTest {
 
@@ -31,7 +34,7 @@ class SupplyChainXmlReaderTest {
                             <node id="shop" name="Corner Shop" type="customer" latitude="37.7749" longitude="-122.4194"/>
                         </nodes>
                         <routes>
-                            <route from="farm" to="shop"/>
+                            <route from="farm" to="shop" transitHours="2.5"/>
                         </routes>
                     </supplyChain>
                     """);
@@ -40,7 +43,25 @@ class SupplyChainXmlReaderTest {
                     .containsExactly(
                             new Node(new NodeId("farm"), "Chico Orchard", NodeType.FARM, new GeoPoint(39.7285, -121.8375)),
                             new Node(new NodeId("shop"), "Corner Shop", NodeType.CUSTOMER, new GeoPoint(37.7749, -122.4194)));
-            assertThat(chain.routes()).containsExactly(new Route(new NodeId("farm"), new NodeId("shop")));
+            assertThat(chain.routes()).containsExactly(new Route(new NodeId("farm"), new NodeId("shop"), 2.5));
+        }
+
+        @Test
+        void readsARouteDelayEstimateWhenOneIsGiven() {
+            SupplyChain chain = read("""
+                    <supplyChain>
+                        <nodes>
+                            <node id="farm" name="Farm" type="farm" latitude="1" longitude="2"/>
+                            <node id="shop" name="Shop" type="customer" latitude="1" longitude="3"/>
+                        </nodes>
+                        <routes>
+                            <route from="farm" to="shop" transitHours="2.5" delayHours="48"/>
+                        </routes>
+                    </supplyChain>
+                    """);
+
+            assertThat(chain.routes())
+                    .containsExactly(new Route(new NodeId("farm"), new NodeId("shop"), 2.5, OptionalDouble.of(48.0)));
         }
 
         @Test
@@ -102,7 +123,7 @@ class SupplyChainXmlReaderTest {
             }
 
             assertThat(chain.nodes()).hasSize(8);
-            assertThat(chain.routes()).hasSize(8);
+            assertThat(chain.routes()).hasSize(8).allMatch(route -> route.transitHours() > 0);
             assertThat(chain.allDownstreamOf(new NodeId("orchard-chico")))
                     .containsExactly(
                             new NodeId("huller"),
@@ -115,6 +136,21 @@ class SupplyChainXmlReaderTest {
 
     @Nested
     class AFileWithTheWrongShape {
+
+        @Test
+        void needsATransitTimeOnEveryRoute() {
+            List<String> problems = problemsIn(routeWith("from=\"farm\" to=\"shop\""));
+
+            assertThat(problems).singleElement().asString().startsWith("line 7: ").contains("transitHours");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"transitHours=\"-1\"", "transitHours=\"soon\"", "transitHours=\"1\" delayHours=\"-2\""})
+        void rejectsARouteTimeThatIsNotZeroOrMoreHours(String times) {
+            List<String> problems = problemsIn(routeWith("from=\"farm\" to=\"shop\" " + times));
+
+            assertThat(problems).isNotEmpty().allMatch(problem -> problem.startsWith("line 7: "));
+        }
 
         @Test
         void reportsAnUnknownNodeTypeWithItsLineNumber() {
@@ -222,7 +258,7 @@ class SupplyChainXmlReaderTest {
                             <node id="shop" name="Shop" type="customer" latitude="1" longitude="2"/>
                         </nodes>
                         <routes>
-                            <route from="farm"/>
+                            <route from="farm" transitHours="1"/>
                         </routes>
                     </supplyChain>
                     """);
@@ -281,7 +317,7 @@ class SupplyChainXmlReaderTest {
                             <node id="farm" name="Another Farm" type="farm" latitude="3" longitude="4"/>
                         </nodes>
                         <routes>
-                            <route from="farm" to="ghost"/>
+                            <route from="farm" to="ghost" transitHours="1"/>
                         </routes>
                     </supplyChain>
                     """);
@@ -300,8 +336,8 @@ class SupplyChainXmlReaderTest {
                             <node id="farm" name="Farm" type="farm" latitude="1" longitude="2"/>
                         </nodes>
                         <routes>
-                            <route from="farm" to="farm"/>
-                            <route from="farm" to="ghost"/>
+                            <route from="farm" to="farm" transitHours="1"/>
+                            <route from="farm" to="ghost" transitHours="1"/>
                         </routes>
                     </supplyChain>
                     """);
@@ -355,6 +391,21 @@ class SupplyChainXmlReaderTest {
 
     private static SupplyChain read(String xml) {
         return SupplyChainXmlReader.read(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /** A two-node file whose one route, on line 7, has the given attributes. */
+    private static String routeWith(String attributes) {
+        return """
+                <supplyChain>
+                    <nodes>
+                        <node id="farm" name="Farm" type="farm" latitude="1" longitude="2"/>
+                        <node id="shop" name="Shop" type="customer" latitude="1" longitude="3"/>
+                    </nodes>
+                    <routes>
+                        <route %s/>
+                    </routes>
+                </supplyChain>
+                """.formatted(attributes);
     }
 
     private static List<String> problemsIn(String xml) {

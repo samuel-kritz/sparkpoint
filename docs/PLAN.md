@@ -119,7 +119,8 @@ Severity order: `CLEAR < WATCH < DELAYED < DISRUPTED`. As built:
 - **Propagated status**: a node with a `DISRUPTED` or `DELAYED` upstream
   dependency, or a disrupted inbound route, becomes `DELAYED` with an estimated
   delay in hours. `WATCH` does not propagate, but is listed in the downstream
-  node's detail pane.
+  node's detail pane. As built:
+  [DESIGN.md section 8](DESIGN.md#8-propagation).
 - A node's final status is the more severe of the two.
 - Every status carries its **reasons**: the rule, the evidence (which
   detection, which reading), the measured value and the threshold. The detail
@@ -178,7 +179,7 @@ diagrams are written.
 | 3 | **Data adapters and replay** | FIRMS and AirNow adapters, replay adapters, a recorder tool, a recorded real event, and a command-line runner (`evaluate chain.xml --replay ...`) | Adapter class diagram; data formats |
 | 4 | **Server** | Concurrent poll scheduler, SQLite history, change detection, publisher, trend | Poll-cycle sequence diagram; schema |
 | 5 | **RPC** | `.proto` contract, gRPC service with status stream, server `main` | RPC sequence diagram |
-| 6 | **Dashboard** | Status table, hand-drawn map, detail pane, timeline, alerts, replay controls | Client structure; screenshots |
+| 6 | **Dashboard** | Status table, hand-drawn map, detail pane, timeline, alerts, replay controls, editing route delay estimates | Client structure; screenshots |
 | 7 | **Polish and demo** | Outlook view, demo script, packaged launchers, final documentation pass | Demo walkthrough |
 
 The first runnable demo arrives at the end of Milestone 3 (command line), and
@@ -230,6 +231,16 @@ Made on 2026-12-13:
   5 km, ignoring low-confidence detections; AQI watch 101, disruption 201,
   monitor range 50 km; forecast watch 101 within 100 km.
 - `rules.xml` has no built-in defaults: every rule and value is required.
+
+Made on 2026-12-15:
+
+- Delay estimate: every route has a required `transitHours`. By default a
+  node's delay is the time to re-ship from the problem, the transit hours
+  added up along the slowest path. A route's optional `delayHours` replaces
+  its transit time with the user's own estimate. Letting the user change
+  that estimate from the dashboard is part of Milestone 6.
+- The chain-impact summary counts a node as affected when it is delayed or
+  disrupted. Nodes on watch are counted separately.
 
 Still open:
 

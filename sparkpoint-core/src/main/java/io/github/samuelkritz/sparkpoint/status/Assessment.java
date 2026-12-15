@@ -1,5 +1,6 @@
 package io.github.samuelkritz.sparkpoint.status;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -18,6 +19,20 @@ public record Assessment(List<Reason> reasons, List<MissingData> missingData) {
     public Assessment {
         reasons = List.copyOf(Objects.requireNonNull(reasons, "reasons"));
         missingData = List.copyOf(Objects.requireNonNull(missingData, "missingData"));
+    }
+
+    /**
+     * One assessment holding the reasons of all the given ones, then their missing data, each in the
+     * order given. Combining nothing gives a clear, complete assessment.
+     */
+    public static Assessment combine(List<Assessment> assessments) {
+        List<Reason> reasons = new ArrayList<>();
+        List<MissingData> missingData = new ArrayList<>();
+        for (Assessment assessment : assessments) {
+            reasons.addAll(assessment.reasons());
+            missingData.addAll(assessment.missingData());
+        }
+        return new Assessment(reasons, missingData);
     }
 
     /** The most severe status among the reasons, or {@link Status#CLEAR} if there are none. */

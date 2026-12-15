@@ -38,11 +38,25 @@
         <xs:attribute name="longitude" type="Longitude" use="required"/>
     </xs:complexType>
 
-    <!-- Goods flow from "from" to "to": the "to" node depends on the "from" node. -->
+    <!--
+      Goods flow from "from" to "to": the "to" node depends on the "from" node.
+      transitHours: how long goods normally take on this route.
+      delayHours (optional): how late goods at "to" will be if this route, or the node it starts
+      from, is cut off. Without it, the transit time is used: the time to send a replacement.
+    -->
     <xs:complexType name="Route">
         <xs:attribute name="from" type="NodeId" use="required"/>
         <xs:attribute name="to" type="NodeId" use="required"/>
+        <xs:attribute name="transitHours" type="Hours" use="required"/>
+        <xs:attribute name="delayHours" type="Hours"/>
     </xs:complexType>
+
+    <!-- A number of hours, zero or more. Fractions are allowed: 1.5 is an hour and a half. -->
+    <xs:simpleType name="Hours">
+        <xs:restriction base="xs:decimal">
+            <xs:minInclusive value="0"/>
+        </xs:restriction>
+    </xs:simpleType>
 
     <!-- Letters, digits, dot, underscore and hyphen: short and safe to show anywhere. -->
     <xs:simpleType name="NodeId">
