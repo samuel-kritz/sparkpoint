@@ -85,6 +85,12 @@ How far from a node or route a rule looks for observations. The area of
 interest is padded by the largest reach of any rule.
 _Avoid_: Range, radius (for the general idea; a rule's own setting keeps its name)
 
+**Age limit**:
+How old a fire detection or a measured air-quality reading may be before the
+rules ignore it. Set in the rules file. A forecast has none: it counts until
+the end of the day it forecasts.
+_Avoid_: Expiry, staleness window, TTL
+
 **Observation time**:
 When something was observed, as opposed to when the source published it.
 Sources are asked for observations by observation time.

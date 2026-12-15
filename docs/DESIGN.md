@@ -413,8 +413,9 @@ Decisions:
 
 Package `rule` in `sparkpoint-core`. Each rule is its own class (Strategy)
 and judges one node, or one route, against an `Observations` set: the fire
-detections and air-quality readings the caller considers current. Rules do
-not look at the clock. Leaving out stale detections is the poller's job.
+detections and air-quality readings that are still current. Rules do not
+look at the clock. Leaving out observations past their age limits is done
+once, before any rule runs (section 8).
 
 ```mermaid
 classDiagram
@@ -513,6 +514,9 @@ Decisions:
   show a rule's thresholds through its accessors.
 - **Routes have one corridor and no watch level**, as PLAN.md section 3
   describes. A `WATCH` on a route would not propagate anyway.
+- **Known limit:** when every reading near a node is too old, the AQI rules
+  say "no air monitor within 50 km", though a monitor may be there with only
+  stale readings. Slice 3 reworks how missing data is reported.
 - **Known limit:** "the same monitor" means readings with exactly the same
   coordinates. The AirNow adapter must give each monitor's readings
   identical locations.
@@ -531,6 +535,7 @@ of thresholds can be used with many chains. The format is defined by
     <airQuality watchAqi="101" disruptionAqi="201" monitorRangeKm="50"/>
     <airQualityForecast watchAqi="101" forecastRangeKm="100"/>
     <routeFireProximity corridorKm="5" minimumConfidence="nominal"/>
+    <observationAge fireDetectionMaxAgeHours="24" airQualityMaxAgeHours="3"/>
 </rules>
 ```
 
@@ -546,9 +551,17 @@ of thresholds can be used with many chains. The format is defined by
 | | `forecastRangeKm` | Kilometres above 0 | 100 | Forecast areas are regional, much sparser than monitors |
 | `routeFireProximity` | `corridorKm` | Kilometres above 0 | 5 | As for the node disruption radius |
 | | `minimumConfidence` | `low`, `nominal`, `high` | `nominal` | As for nodes |
+| `observationAge` | `fireDetectionMaxAgeHours` | Whole hours, 1 or more | 24 | The polar-orbiting satellites pass a few times a day; this keeps the last day of passes |
+| | `airQualityMaxAgeHours` | Whole hours, 1 or more | 3 | Monitors report hourly; this allows for a missed report or two |
 
-Kilometres are plain decimals such as `25` or `12.5`. Each rule appears
+Kilometres are plain decimals such as `25` or `12.5`. Each element appears
 exactly once, in any order.
+
+The age limits apply to every rule. An observation exactly at its limit
+still counts, as a fire exactly on a radius does. A forecast has no age
+limit: it counts until the end of the day it forecasts, which is the 24
+hours from its time (the start of that day). Forecasts for days still to
+come count too.
 
 ```mermaid
 classDiagram
@@ -559,6 +572,13 @@ classDiagram
         <<record>>
         List~NodeRule~ nodeRules
         List~RouteRule~ routeRules
+        ObservationAgeLimits observationAgeLimits
+    }
+    class ObservationAgeLimits {
+        <<record>>
+        int fireDetectionMaxAgeHours
+        int airQualityMaxAgeHours
+        +currentAt(Instant, Observations) Observations
     }
     class InvalidRulesException {
         +problems() List~String~
@@ -572,6 +592,7 @@ classDiagram
     RulesXmlReader ..> InvalidRulesException : throws
     RuleSet --> "3" NodeRule
     RuleSet --> "1" RouteRule
+    RuleSet --> "1" ObservationAgeLimits
 ```
 
 Checking happens in two stages, as for the chain file:
@@ -606,12 +627,22 @@ Decisions:
   the file, so reasons are listed the same way for every file. Rejected: a
   record with one field per rule, which would make propagation name every
   rule and change each time a rule is added.
+- **The age limits are required too**, for the same reason: a forgotten
+  limit would quietly let week-old fires drive statuses. They sit in the
+  rules file because they decide what the rules may use, and one setting
+  covers all rules. Rejected: a limit per rule, which allows a fire rule and
+  a route rule to disagree about the same detection.
+- **Whole hours.** Nobody needs a limit of 2.5 hours, and whole numbers
+  keep messages simple. A forecast's day is fixed at 24 hours from the start
+  time it carries. Rejected: working out the day in the forecast area's time
+  zone, which the reading does not carry. On the two days a year when clocks
+  change, a forecast counts an hour too long or too short.
 - **No XML namespace and no DOCTYPE**, as for the chain file.
 - **Known roughness:** a constructor stops at its first complaint, so a rule
   with two impossible values reports one; fixing it reveals the other.
   Impossible-threshold problems carry the element's name rather than a line
   number, which is enough because each element appears once. Problems from
-  the four rules are listed together.
+  the four rules and the age limits are listed together, age limits last.
 
 ## 8. Propagation
 
@@ -620,10 +651,18 @@ once: every rule on every node and route, then problems carried downstream
 as delays, and a summary. The poller in Milestone 4 will call it once per
 poll cycle.
 
+The evaluator is given a `Clock`. Before any rule runs it asks the rule
+set's `ObservationAgeLimits` which observations are still current at the
+clock's time, and only those reach the rules. A replay passes a simulated
+clock, so the same code works on recorded and live data. Rejected: each rule
+checking ages itself, which would hand every rule the time and repeat the
+check four times; and passing the time to `evaluate`, since core takes time
+from an injected `Clock` (CONTRIBUTING.md).
+
 ```mermaid
 classDiagram
     class ChainEvaluator {
-        +ChainEvaluator(RuleSet)
+        +ChainEvaluator(RuleSet, Clock)
         +evaluate(SupplyChain, Observations) ChainEvaluation
     }
     class ChainEvaluation {
@@ -671,7 +710,8 @@ How one evaluation runs:
 
 ```mermaid
 flowchart TD
-    Start([chain, rules, observations]) --> Routes[Run every route rule on every route]
+    Start([chain, rules, observations]) --> Age[Drop observations past the age limits, by the clock]
+    Age --> Routes[Run every route rule on every route]
     Routes --> Order[Visit nodes upstream first]
     Order --> Direct[Run every node rule on the node and combine the results]
     Direct --> Inbound{For each inbound route}
