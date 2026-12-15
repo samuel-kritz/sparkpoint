@@ -38,6 +38,11 @@ public record FireProximityRule(double watchRadiusKm, double disruptionRadiusKm,
     }
 
     @Override
+    public double reachKm() {
+        return watchRadiusKm;
+    }
+
+    @Override
     public String name() {
         return "fire proximity";
     }

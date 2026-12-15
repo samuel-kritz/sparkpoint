@@ -365,6 +365,11 @@ class ChainEvaluatorTest {
                 }
 
                 @Override
+                public double reachKm() {
+                    return 0.0;
+                }
+
+                @Override
                 public Assessment evaluate(Node node, Observations observations) {
                     byNodeRule.add(observations);
                     return new Assessment(List.of(), List.of());
@@ -374,6 +379,11 @@ class ChainEvaluatorTest {
                 @Override
                 public String name() {
                     return "recording";
+                }
+
+                @Override
+                public double reachKm() {
+                    return 0.0;
                 }
 
                 @Override
@@ -457,6 +467,12 @@ class ChainEvaluatorTest {
     private record FakeNodeRule(String name, Map<String, Status> statusByNode, Set<String> blindAt)
             implements NodeRule {
 
+        /** Not used by the evaluator. */
+        @Override
+        public double reachKm() {
+            return 0.0;
+        }
+
         @Override
         public Assessment evaluate(Node node, Observations observations) {
             String id = node.id().toString();
@@ -472,6 +488,12 @@ class ChainEvaluatorTest {
 
     /** Disrupts the given routes. */
     private record FakeRouteRule(Set<Route> disrupted) implements RouteRule {
+
+        /** Not used by the evaluator. */
+        @Override
+        public double reachKm() {
+            return 0.0;
+        }
 
         @Override
         public String name() {

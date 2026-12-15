@@ -12,6 +12,12 @@ public interface RouteRule {
     /** The rule's name as the user sees it, used in every reason and gap it reports. */
     String name();
 
+    /**
+     * How far from any part of a route, in kilometres, this rule looks for observations.
+     * Observations further away can never change its result.
+     */
+    double reachKm();
+
     /** Judges the route from {@code from} to {@code to} against the observations. */
     Assessment evaluate(Node from, Node to, Observations observations);
 }

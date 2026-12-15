@@ -750,3 +750,72 @@ Decisions:
   using the chain. Lookups by id scan a list; chains have tens of nodes,
   not thousands. Changing a route's `delayHours` from the dashboard comes
   with Milestone 6; for now it is set in the chain file.
+
+## 9. Area of interest
+
+Milestone 3 fetches observations for one box around the whole supply chain:
+the **area of interest**. Anything outside it is too far from every node and
+route to change any rule's result.
+
+```mermaid
+classDiagram
+    class AreaOfInterest {
+        +of(SupplyChain, RuleSet)$ BoundingBox
+    }
+    class BoundingBox {
+        <<record>>
+        double south
+        double west
+        double north
+        double east
+        +around(GeoPoint)$ BoundingBox
+        +contains(GeoPoint) boolean
+        +including(GeoPoint) BoundingBox
+        +including(BoundingBox) BoundingBox
+        +paddedBy(double km) BoundingBox
+    }
+    class GreatCircle {
+        +boundsOf(GeoPoint, GeoPoint)$ BoundingBox
+    }
+    class RuleSet {
+        +reachKm() double
+    }
+    AreaOfInterest ..> GreatCircle : box around each route
+    AreaOfInterest ..> RuleSet : padding
+    AreaOfInterest ..> BoundingBox : builds
+```
+
+How it is worked out:
+
+1. Start with the box around every node.
+2. Add the box around every route. A great-circle route bends towards the
+   nearer pole, so an east-west route can reach past both its ends: at 40
+   degrees north a route of 850 km reaches about 12 km further north halfway
+   along. `GreatCircle.boundsOf` finds the circle's most northern and most
+   southern points with 3-D vectors and includes them when they lie between
+   the ends.
+3. Pad by the rule set's **reach**: the farthest any rule looks for
+   observations. Each rule reports its own (`reachKm()`): the fire rule its
+   watch radius, the AQI rules their monitor or forecast range, the route
+   rule its corridor. With the recommended rules that is the 100 km forecast
+   range.
+
+Padding adds `km / R` degrees of latitude on each side. Longitude needs more
+the nearer a pole, so the box is widened by
+`asin(sin(km / R) / cos(latitude))` taken at the edge nearest a pole, the
+widest any circle of that radius around a point in the box can reach.
+
+Decisions and their limits:
+
+- **One box for the whole chain**, not one per node. A chain spread over a
+  wide area fetches more than it needs, but both live APIs take a single box
+  per request and a recording covers one area anyway.
+- **The whole box gets the largest reach**, even though only one rule may look
+  that far. The extra area costs a few more observations and no wrong results.
+- **No antimeridian and no poles.** A box must have `west <= east`, and
+  padding or a route that would cross 180 degrees longitude or reach a pole is
+  rejected with a message saying so. Both data sources cover the United
+  States, and supporting a box split in two would complicate every caller.
+- **`BoundingBox` lives in `geo` and `AreaOfInterest` in a new `source`
+  package**, where the data sources will go in slice 3, because the area is
+  what a source is asked for.

@@ -67,6 +67,92 @@ public final class GreatCircle {
         return EARTH_RADIUS_KM * Math.abs(crossTrack);
     }
 
+    /**
+     * Returns the smallest box containing the whole route from {@code start} to {@code end}.
+     *
+     * <p>This is more than the box around the two ends: away from the equator, a great circle bends
+     * towards the nearer pole, so an east-west route can reach past both ends. At 40 degrees north, a
+     * route 850 km long reaches about 12 km further north halfway along than at either end.
+     *
+     * @throws IllegalArgumentException if the shortest path between the ends crosses the antimeridian
+     *     (180 degrees longitude) or the ends are half way round the world from each other in longitude
+     */
+    public static BoundingBox boundsOf(GeoPoint start, GeoPoint end) {
+        Objects.requireNonNull(start, "start");
+        Objects.requireNonNull(end, "end");
+        double longitudeDifference = Math.abs(end.longitude() - start.longitude());
+        if (longitudeDifference > 180.0) {
+            throw new IllegalArgumentException("the shortest path from " + start + " to " + end
+                    + " crosses the antimeridian (180 degrees longitude), which is not supported");
+        }
+        if (longitudeDifference == 180.0) {
+            throw new IllegalArgumentException("the ends " + start + " and " + end
+                    + " are half way round the world in longitude, so the path between them runs over a pole");
+        }
+
+        BoundingBox ends = BoundingBox.around(start).including(end);
+
+        // In 3-D, the route lies on the plane through the Earth's centre with this normal.
+        double[] a = unitVector(start);
+        double[] b = unitVector(end);
+        double[] normal = cross(a, b);
+        double normalLength = Math.sqrt(dot(normal, normal));
+        if (normalLength == 0.0 || Math.abs(normal[2]) == normalLength) {
+            // No length, or the route runs along the equator: it never leaves the latitude of its ends.
+            return ends;
+        }
+
+        // The circle's most northern point: the North Pole direction with its part along the normal removed.
+        double[] towardsPole = {0.0, 0.0, 1.0};
+        double alongNormal = dot(towardsPole, normal) / dot(normal, normal);
+        double[] northernmost = normalise(new double[] {
+            -alongNormal * normal[0], -alongNormal * normal[1], 1.0 - alongNormal * normal[2]});
+        double[] southernmost = {-northernmost[0], -northernmost[1], -northernmost[2]};
+
+        // Only the latitude of these points can widen the box: their longitude is between the ends'.
+        BoundingBox bounds = ends;
+        if (liesBetween(northernmost, a, b, normal)) {
+            bounds = bounds.including(new GeoPoint(latitudeOf(northernmost), start.longitude()));
+        }
+        if (liesBetween(southernmost, a, b, normal)) {
+            bounds = bounds.including(new GeoPoint(latitudeOf(southernmost), start.longitude()));
+        }
+        return bounds;
+    }
+
+    /**
+     * Whether a point on the circle through {@code a} and {@code b} lies on the shorter arc between
+     * them: going from {@code a} to the point and from the point to {@code b} both turn the same way
+     * as going from {@code a} to {@code b}.
+     */
+    private static boolean liesBetween(double[] point, double[] a, double[] b, double[] normal) {
+        return dot(cross(a, point), normal) >= 0.0 && dot(cross(point, b), normal) >= 0.0;
+    }
+
+    private static double[] unitVector(GeoPoint point) {
+        double latitude = Math.toRadians(point.latitude());
+        double longitude = Math.toRadians(point.longitude());
+        return new double[] {
+            Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude)};
+    }
+
+    private static double latitudeOf(double[] unit) {
+        return Math.toDegrees(Math.asin(clampToUnit(unit[2])));
+    }
+
+    private static double[] cross(double[] u, double[] v) {
+        return new double[] {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+    }
+
+    private static double dot(double[] u, double[] v) {
+        return u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    }
+
+    private static double[] normalise(double[] v) {
+        double length = Math.sqrt(dot(v, v));
+        return new double[] {v[0] / length, v[1] / length, v[2] / length};
+    }
+
     /** Angle between two points as seen from the Earth's centre, in radians (haversine formula). */
     private static double angularDistance(GeoPoint from, GeoPoint to) {
         double fromLatitude = Math.toRadians(from.latitude());

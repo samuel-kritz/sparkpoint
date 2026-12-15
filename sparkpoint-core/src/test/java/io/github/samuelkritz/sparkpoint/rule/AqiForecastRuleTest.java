@@ -129,4 +129,9 @@ class AqiForecastRuleTest {
         assertThat(assessment.reasons()).hasSize(1);
         return (ThresholdCrossed) assessment.reasons().getFirst();
     }
+
+    @Test
+    void looksAsFarAsItsForecastRange() {
+        assertThat(new AqiForecastRule(101, 100.0).reachKm()).isEqualTo(100.0);
+    }
 }

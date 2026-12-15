@@ -116,4 +116,9 @@ class RouteFireProximityRuleTest {
         assertThat(assessment.reasons()).hasSize(1);
         return (ThresholdCrossed) assessment.reasons().getFirst();
     }
+
+    @Test
+    void looksAsFarAsItsCorridor() {
+        assertThat(new RouteFireProximityRule(5.0, Confidence.NOMINAL).reachKm()).isEqualTo(5.0);
+    }
 }

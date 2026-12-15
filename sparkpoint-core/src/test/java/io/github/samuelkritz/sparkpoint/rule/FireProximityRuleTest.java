@@ -146,4 +146,9 @@ class FireProximityRuleTest {
         assertThat(assessment.reasons()).hasSize(1);
         return (ThresholdCrossed) assessment.reasons().getFirst();
     }
+
+    @Test
+    void looksAsFarAsItsWatchRadius() {
+        assertThat(new FireProximityRule(25.0, 5.0, Confidence.NOMINAL).reachKm()).isEqualTo(25.0);
+    }
 }
