@@ -50,6 +50,22 @@ Always use the wrapper (`./mvnw`); Maven is not installed globally.
 - Add a dependency only when code in the same pull request uses it; look up
   the current version on Maven Central instead of guessing.
 
+## Agent skills
+
+### Issue tracker
+
+Issues live in this repo's GitHub Issues, used through `gh`. See
+`docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels (`needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `CONTEXT.md`. See `docs/agents/domain.md`.
+
 ## Secrets
 
 FIRMS and AirNow API keys come from environment variables or a file outside
