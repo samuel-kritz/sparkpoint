@@ -29,7 +29,7 @@ class RecordingReaderTest {
             </recording>
             """;
     private static final String FIRE_HEADER = "time,latitude,longitude,confidence\n";
-    private static final String AIR_HEADER = "time,latitude,longitude,aqi,kind\n";
+    private static final String AIR_QUALITY_HEADER = "time,latitude,longitude,aqi,kind\n";
 
     @TempDir
     Path folder;
@@ -71,7 +71,7 @@ class RecordingReaderTest {
     @Test
     void readsARecordingWithNoObservationsAndNoForecasts() throws IOException {
         Recording recording = RecordingReader.read(write(
-                MANIFEST.replace("\"recorded\"", "\"notRecorded\""), FIRE_HEADER, AIR_HEADER));
+                MANIFEST.replace("\"recorded\"", "\"notRecorded\""), FIRE_HEADER, AIR_QUALITY_HEADER));
 
         assertThat(recording.forecastsRecorded()).isFalse();
         assertThat(recording.fireDetections()).isEmpty();
@@ -81,7 +81,7 @@ class RecordingReaderTest {
     @Test
     void acceptsWindowsLineEndingsAndNoFinalNewline() throws IOException {
         Recording recording = RecordingReader.read(write(MANIFEST,
-                "time,latitude,longitude,confidence\r\n2024-07-25T09:42:00Z,39.85,-121.65,high", AIR_HEADER));
+                "time,latitude,longitude,confidence\r\n2024-07-25T09:42:00Z,39.85,-121.65,high", AIR_QUALITY_HEADER));
 
         assertThat(recording.fireDetections()).hasSize(1);
     }
@@ -105,7 +105,7 @@ class RecordingReaderTest {
                             + "\n"
                             + "2024-07-25T09:42:00Z,north,-121.65,high\n"
                             + "2024-07-25T09:42:00Z,95.0,-121.65,high\n",
-                    AIR_HEADER
+                    AIR_QUALITY_HEADER
                             + "2024-07-25T18:00:00Z,39.73,-121.84,-5,observed\n"
                             + "2024-07-25T18:00:00Z,39.73,-121.84,62.5,observed\n"
                             + "2024-07-25T18:00:00Z,39.73,-121.84,62,measured\n"));
@@ -146,7 +146,7 @@ class RecordingReaderTest {
                         <area south="39.5" west="-122.2" north="40.0" east="-121.5"/>
                         <span from="2024-07-25T00:00:00+02:00" to="2024-07-26T00:00:00Z"/>
                     </recording>
-                    """, FIRE_HEADER, AIR_HEADER));
+                    """, FIRE_HEADER, AIR_QUALITY_HEADER));
 
             // The schema checker words each bad value two ways, so each line appears twice.
             assertThat(problems).isNotEmpty().allSatisfy(problem -> assertThat(problem).satisfiesAnyOf(
@@ -159,7 +159,7 @@ class RecordingReaderTest {
         @Test
         void reportsAnImpossibleArea() throws IOException {
             List<String> problems = problemsReading(write(
-                    MANIFEST.replace("west=\"-122.2\"", "west=\"-121.0\""), FIRE_HEADER, AIR_HEADER));
+                    MANIFEST.replace("west=\"-122.2\"", "west=\"-121.0\""), FIRE_HEADER, AIR_QUALITY_HEADER));
 
             assertThat(problems).containsExactly("recording.xml: the west edge (-121.0) is east of the east edge (-121.5);"
                     + " a box that crosses the antimeridian (180 degrees longitude) is not supported");
@@ -168,7 +168,7 @@ class RecordingReaderTest {
         @Test
         void reportsASpanTimeTheSchemaAcceptsButIsNotAnInstant() throws IOException {
             List<String> problems = problemsReading(write(
-                    MANIFEST.replace("2024-07-26T00:00:00Z", "10000-01-01T00:00:00Z"), FIRE_HEADER, AIR_HEADER));
+                    MANIFEST.replace("2024-07-26T00:00:00Z", "10000-01-01T00:00:00Z"), FIRE_HEADER, AIR_QUALITY_HEADER));
 
             assertThat(problems).singleElement().asString().startsWith("recording.xml: ").contains("10000-01-01T00:00:00Z");
         }
@@ -176,7 +176,7 @@ class RecordingReaderTest {
         @Test
         void reportsAnObservationOutsideTheRecording() throws IOException {
             List<String> problems = problemsReading(write(MANIFEST,
-                    FIRE_HEADER + "2024-07-26T09:42:00Z,39.85,-121.65,high\n", AIR_HEADER));
+                    FIRE_HEADER + "2024-07-26T09:42:00Z,39.85,-121.65,high\n", AIR_QUALITY_HEADER));
 
             assertThat(problems).containsExactly("fire detection " + new FireDetection(new GeoPoint(39.85, -121.65),
                     Instant.parse("2024-07-26T09:42:00Z"), Confidence.HIGH) + " is outside the recording's span");
