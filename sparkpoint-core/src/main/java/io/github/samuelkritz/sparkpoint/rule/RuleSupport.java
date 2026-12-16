@@ -35,7 +35,7 @@ final class RuleSupport {
      */
     static Optional<Assessment> ifUnavailable(String rule, Observations observations, ObservationKind kind) {
         return observations.whyUnavailable(kind).map(reason ->
-                missing(rule, kind.words() + " " + kind.was() + " unavailable: " + reason));
+                missing(rule, kind.wasUnavailable() + ": " + reason));
     }
 
     static void requirePositiveKm(String name, double km) {

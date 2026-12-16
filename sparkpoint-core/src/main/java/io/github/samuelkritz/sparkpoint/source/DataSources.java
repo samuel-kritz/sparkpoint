@@ -50,6 +50,8 @@ public record DataSources(FireDataSource fire, AirQualitySource airQuality) {
     /**
      * Asks every source about {@code area} at observation time {@code at}. The result is not yet
      * filtered by age: the chain evaluator does that, so it holds for observations from anywhere.
+     * Evaluate the result with a clock that reads {@code at} (in a replay, {@code Clock.fixed(at, ...)});
+     * otherwise the evaluator's age limits measure from a different time and may drop what was fetched.
      *
      * @throws IllegalStateException if the air-quality source answers with the wrong kind of reading
      */

@@ -994,5 +994,11 @@ Decisions:
 - **A source that mixes up measured readings and forecasts is a bug**, and
   `DataSources` throws `IllegalStateException` rather than guessing. The
   shared contract tests in slice 4 will hold every adapter to this.
+- **Known limit:** the time given to `fetch` and the evaluator's clock are
+  separate. They must agree, or the age limits drop what was fetched and a
+  fire can vanish rather than show as missing data. The command line
+  (slice 5) evaluates with a clock fixed at the same time it fetches for.
+  Rejected for now: passing the time to `ChainEvaluator.evaluate`, which
+  would change its interface in a slice about sources.
 - **Known limit:** the one-day lookback is fixed. A monitor quiet for more
   than a day is reported as "no air monitor within 50 km".

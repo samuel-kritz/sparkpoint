@@ -23,8 +23,8 @@ public enum ObservationKind {
         return words;
     }
 
-    /** "was" or "were", whichever agrees with {@link #words()}. */
-    public String was() {
-        return was;
+    /** The sentence saying this kind was unavailable, such as "fire detections were unavailable". */
+    public String wasUnavailable() {
+        return words + " " + was + " unavailable";
     }
 }

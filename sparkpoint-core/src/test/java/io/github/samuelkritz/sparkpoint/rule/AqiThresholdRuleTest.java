@@ -219,9 +219,9 @@ class AqiThresholdRuleTest {
     @Test
     void aCurrentReadingInRangeWinsOverANearerOutdatedMonitor() {
         AirQualityReading current = observed(FAR_MONITOR, HOUR, 150);
-        AirQualityReading stale = observed(NEAR_MONITOR, Instant.parse("2024-07-26T14:00:00Z"), 40);
+        AirQualityReading outdated = observed(NEAR_MONITOR, Instant.parse("2024-07-26T14:00:00Z"), 40);
 
-        Observations observations = new Observations(List.of(), List.of(current), List.of(stale), Map.of());
+        Observations observations = new Observations(List.of(), List.of(current), List.of(outdated), Map.of());
 
         assertThat(onlyReason(rule.evaluate(NODE, observations)).evidence()).isEqualTo(current);
     }

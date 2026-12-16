@@ -55,7 +55,7 @@ public record Observations(
             };
             if (anyOfKind) {
                 throw new IllegalArgumentException(
-                        kind.words() + " " + kind.was() + " unavailable, so there cannot be any");
+                        kind.wasUnavailable() + ", so there cannot be any");
             }
         }
     }
