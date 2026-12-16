@@ -23,6 +23,7 @@
     <!-- Modules are added in the milestone that first gives them content. -->
     <modules>
         <module>sparkpoint-core</module>
+        <module>sparkpoint-server</module>
     </modules>
 
     <properties>
