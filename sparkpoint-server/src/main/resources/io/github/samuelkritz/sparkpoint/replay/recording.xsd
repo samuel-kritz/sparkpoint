@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The manifest of a SparkPoint recording, recording.xml: the area and time span the recording covers,
+  and whether air-quality forecasts were recorded. The observations themselves are in two CSV files in
+  the same folder, fire-detections.csv and air-quality-readings.csv; see the design document.
+
+  Times are UTC and end in Z. Whether the area is possible (west of east, south of north) and the span
+  ends after it starts is checked afterwards by the code, so those checks live in one place.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+    <xs:element name="recording">
+        <xs:complexType>
+            <xs:all>
+                <xs:element name="area" type="Area"/>
+                <xs:element name="span" type="Span"/>
+            </xs:all>
+            <!--
+              notRecorded: the sources the recording was made from had no forecasts, so a replay answers
+              forecasts unavailable rather than finding none nearby.
+            -->
+            <xs:attribute name="forecasts" type="Forecasts" use="required"/>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- The box the recording covers, edges included, in decimal degrees. -->
+    <xs:complexType name="Area">
+        <xs:attribute name="south" type="Degrees" use="required"/>
+        <xs:attribute name="west" type="Degrees" use="required"/>
+        <xs:attribute name="north" type="Degrees" use="required"/>
+        <xs:attribute name="east" type="Degrees" use="required"/>
+    </xs:complexType>
+
+    <!-- The time the recording covers, both ends included. -->
+    <xs:complexType name="Span">
+        <xs:attribute name="from" type="UtcTime" use="required"/>
+        <xs:attribute name="to" type="UtcTime" use="required"/>
+    </xs:complexType>
+
+    <xs:simpleType name="Forecasts">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="recorded"/>
+            <xs:enumeration value="notRecorded"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- A plain decimal such as -121.5: no exponent, NaN or infinity. -->
+    <xs:simpleType name="Degrees">
+        <xs:restriction base="xs:decimal"/>
+    </xs:simpleType>
+
+    <!-- A date and time in UTC, such as 2024-07-25T00:00:00Z. -->
+    <xs:simpleType name="UtcTime">
+        <xs:restriction base="xs:dateTime">
+            <xs:pattern value=".+Z"/>
+        </xs:restriction>
+    </xs:simpleType>
+</xs:schema>
