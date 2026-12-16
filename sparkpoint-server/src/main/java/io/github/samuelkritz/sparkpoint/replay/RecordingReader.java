@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -96,7 +97,8 @@ public final class RecordingReader {
                     Instant.parse(span.getAttribute("from").strip()),
                     Instant.parse(span.getAttribute("to").strip()),
                     root.getAttribute("forecasts").equals("recorded"));
-        } catch (IllegalArgumentException impossible) {
+        } catch (IllegalArgumentException | DateTimeException impossible) {
+            // The schema accepts some times Java cannot read, such as a year past 9999 without a plus sign.
             problems.add(MANIFEST + ": " + impossible.getMessage());
             return null;
         }

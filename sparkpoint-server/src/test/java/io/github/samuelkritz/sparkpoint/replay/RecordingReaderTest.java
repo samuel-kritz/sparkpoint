@@ -166,6 +166,14 @@ class RecordingReaderTest {
         }
 
         @Test
+        void reportsASpanTimeTheSchemaAcceptsButIsNotAnInstant() throws IOException {
+            List<String> problems = problemsReading(write(
+                    MANIFEST.replace("2024-07-26T00:00:00Z", "10000-01-01T00:00:00Z"), FIRE_HEADER, AIR_HEADER));
+
+            assertThat(problems).singleElement().asString().startsWith("recording.xml: ").contains("10000-01-01T00:00:00Z");
+        }
+
+        @Test
         void reportsAnObservationOutsideTheRecording() throws IOException {
             List<String> problems = problemsReading(write(MANIFEST,
                     FIRE_HEADER + "2024-07-26T09:42:00Z,39.85,-121.65,high\n", AIR_HEADER));
