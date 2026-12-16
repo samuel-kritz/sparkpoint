@@ -413,8 +413,9 @@ Decisions:
 
 Package `rule` in `sparkpoint-core`. Each rule is its own class (Strategy)
 and judges one node, or one route, against an `Observations` set: the fire
-detections and air-quality readings that are still current. Rules do not
-look at the clock. Leaving out observations past their age limits is done
+detections and air-quality readings that are still current, the measured
+readings left out for age, and which kinds of observation a data source could
+not supply (section 10). Rules do not look at the clock. Leaving out observations past their age limits is done
 once, before any rule runs (section 8).
 
 ```mermaid
@@ -433,6 +434,9 @@ classDiagram
         <<record>>
         List~FireDetection~ fireDetections
         List~AirQualityReading~ airQualityReadings
+        List~AirQualityReading~ outdatedAirQualityReadings
+        Map~ObservationKind, String~ unavailable
+        +whyUnavailable(ObservationKind) Optional~String~
     }
     class FireProximityRule {
         <<record>>
@@ -468,16 +472,21 @@ classDiagram
 
 | Rule (`name()`) | Looks at | Result |
 |---|---|---|
-| `FireProximityRule` ("fire proximity") | The nearest fire at or above the minimum confidence | `DISRUPTED` within the disruption radius, else `WATCH` within the watch radius, else clear. Never missing data: no fires is a real answer. |
-| `AqiThresholdRule` ("air quality") | The latest measured reading from the nearest monitor within range | `DISRUPTED` at or above the disruption level, else `WATCH` at or above the watch level. No monitor in range → missing data "no air monitor within 50 km". |
-| `AqiForecastRule` ("air quality forecast") | The worst forecast day from the nearest forecast area within range | `WATCH` at or above the level; never more. No forecast in range → missing data. |
-| `RouteFireProximityRule` ("route fire proximity") | The nearest fire at or above the minimum confidence, measured to the straight route line | `DISRUPTED` within the corridor, else clear. |
+| `FireProximityRule` ("fire proximity") | The nearest fire at or above the minimum confidence | `DISRUPTED` within the disruption radius, else `WATCH` within the watch radius, else clear. No fires is a real answer; fire detections unavailable → missing data. |
+| `AqiThresholdRule` ("air quality") | The latest measured reading from the nearest monitor within range | `DISRUPTED` at or above the disruption level, else `WATCH` at or above the watch level. Measured air quality unavailable → missing data. No current reading in range → missing data naming the nearest monitor in range with only outdated readings ("the nearest air monitor, 8 km away, last reported at …, which is older than the age limit"), or else "no air monitor within 50 km". |
+| `AqiForecastRule` ("air quality forecast") | The worst forecast day from the nearest forecast area within range | `WATCH` at or above the level; never more. Forecasts unavailable, or no forecast in range → missing data. |
+| `RouteFireProximityRule` ("route fire proximity") | The nearest fire at or above the minimum confidence, measured to the straight route line | `DISRUPTED` within the corridor, else clear. Fire detections unavailable → missing data. |
+
+An unavailable kind is reported as "fire detections were unavailable:
+FIRMS did not answer", with the source's own reason after the colon.
 
 How a node rule decides:
 
 ```mermaid
 flowchart TD
-    Obs[Observations] --> Filter[Keep the relevant ones<br/>fires: confident enough<br/>AQI: right kind]
+    Obs[Observations] --> Avail{kind the rule needs<br/>unavailable?}
+    Avail -->|yes| Missing
+    Avail -->|no| Filter[Keep the relevant ones<br/>fires: confident enough<br/>AQI: right kind]
     Filter --> Near[Find the nearest]
     Near -->|none, or AQI source out of range| Gap{AQI rule?}
     Gap -->|yes| Missing([missing data])
@@ -514,9 +523,13 @@ Decisions:
   show a rule's thresholds through its accessors.
 - **Routes have one corridor and no watch level**, as PLAN.md section 3
   describes. A `WATCH` on a route would not propagate anyway.
-- **Known limit:** when every reading near a node is too old, the AQI rules
-  say "no air monitor within 50 km", though a monitor may be there with only
-  readings past the age limit. Slice 3 reworks how missing data is reported.
+- **An outdated monitor is named, not hidden** (Sam's choice, 2026-12-15).
+  When the only monitor in range has readings past the age limit, the rule
+  names it and its last report, so the user knows a monitor is there and has
+  gone quiet. A current reading from a farther monitor in range still wins
+  over a nearer outdated one: real data beats a gap. The forecast rule does
+  not do the same for ended forecasts, since a forecast area does not "stop
+  reporting" in the same way.
 - **Known limit:** "the same monitor" means readings with exactly the same
   coordinates. The AirNow adapter must give each monitor's readings
   identical locations.
@@ -859,3 +872,127 @@ Decisions and their limits:
 - **`BoundingBox` lives in `geo` and `AreaOfInterest` in a new `source`
   package**, where the data sources will go in slice 3, because the area is
   what a source is asked for.
+
+## 10. Data sources
+
+Package `source` in `sparkpoint-core` defines what a data source answers; the
+adapters that do the network and file work live in `sparkpoint-server`
+(replay in Milestone 3 slice 4, FIRMS and AirNow in slices 8 and 9). Core
+does no I/O, so here a source is only an interface.
+
+```mermaid
+classDiagram
+    class FireDataSource {
+        <<interface>>
+        +fireDetections(BoundingBox, Instant from, Instant to) SourceResult~FireDetection~
+    }
+    class AirQualitySource {
+        <<interface>>
+        +measured(BoundingBox, Instant from, Instant to) SourceResult~AirQualityReading~
+        +forecasts(BoundingBox, Instant at) SourceResult~AirQualityReading~
+    }
+    class SourceResult~T~ {
+        <<sealed interface>>
+    }
+    class Fetched~T~ {
+        <<record>>
+        List~T~ observations
+    }
+    class Unavailable~T~ {
+        <<record>>
+        String reason
+    }
+    class DataSources {
+        <<record>>
+        FireDataSource fire
+        AirQualitySource airQuality
+        +fetch(BoundingBox, Instant at, ObservationAgeLimits) Observations
+    }
+    class ObservationKind {
+        <<enum>>
+        FIRE_DETECTIONS
+        MEASURED_AIR_QUALITY
+        AIR_QUALITY_FORECASTS
+    }
+    class ReplayFireSource {
+        <<planned>>
+    }
+    class FirmsFireSource {
+        <<planned>>
+    }
+    class ReplayAirQualitySource {
+        <<planned>>
+    }
+    class AirNowSource {
+        <<planned>>
+    }
+    SourceResult <|.. Fetched
+    SourceResult <|.. Unavailable
+    FireDataSource ..> SourceResult : answers
+    AirQualitySource ..> SourceResult : answers
+    DataSources --> FireDataSource
+    DataSources --> AirQualitySource
+    DataSources ..> Observations : builds, marking unavailable kinds
+    Observations --> ObservationKind
+    FireDataSource <|.. ReplayFireSource
+    FireDataSource <|.. FirmsFireSource
+    AirQualitySource <|.. ReplayAirQualitySource
+    AirQualitySource <|.. AirNowSource
+```
+
+The planned adapters (replay in slice 4, FIRMS in slice 8, AirNow in slice 9)
+are placeholders until their slices name them.
+
+One evaluation, from sources to statuses:
+
+```mermaid
+sequenceDiagram
+    participant Caller as Command line (slice 5)
+    participant DS as DataSources
+    participant Fire as FireDataSource
+    participant Air as AirQualitySource
+    participant Eval as ChainEvaluator
+    Caller->>DS: fetch(area of interest, at, age limits)
+    DS->>Fire: fireDetections(area, at - fire age limit, at)
+    Fire-->>DS: Fetched or Unavailable
+    DS->>Air: measured(area, at - max(1 day, AQI age limit), at)
+    Air-->>DS: Fetched or Unavailable
+    DS->>Air: forecasts(area, at)
+    Air-->>DS: Fetched or Unavailable
+    DS-->>Caller: Observations (unavailable kinds marked)
+    Caller->>Eval: evaluate(chain, observations)
+    Note over Eval: age limits drop old observations,<br/>keeping old measured readings as outdated,<br/>and rules turn unavailable kinds into missing data
+```
+
+Decisions:
+
+- **`Fetched` or `Unavailable`, never an exception or an empty list for a
+  failure.** "Looked and saw no fires" can make a node clear; "could not
+  look" must not. A sealed result makes every caller handle both. Rejected:
+  throwing, which lets a caller forget the failure path; and `Optional`, which
+  cannot carry the reason the user needs.
+- **Three kinds can be unavailable on their own:** fire detections, measured
+  air quality and forecasts. AirNow serves measured readings and forecasts
+  from different endpoints, and a recording may have no forecasts (PLAN.md
+  section 8), so one can fail while the other arrives. Rejected: one
+  air-quality result, which would let missing forecasts blank the measured
+  rule too.
+- **An unavailable kind holds no observations.** `Observations` refuses a
+  kind marked unavailable that also has observations, so a rule never has to
+  decide which to believe.
+- **Sources are asked by observation time, over a window.** Fire detections
+  are asked for as far back as their age limit. Measured readings are asked
+  for one day back (or the age limit, if longer), so a monitor that has gone
+  quiet arrives as outdated rather than missing. Forecasts are asked for as
+  current at the time, because a forecast's time is the start of its day and
+  may be in the future. Rejected: one window for everything, which would
+  miss tomorrow's forecast; and leaving windows to each caller, which would
+  repeat the age-limit arithmetic in the command line and the server.
+- **`DataSources` does not filter by age.** `ChainEvaluator` already does,
+  by its clock, so the filtering happens in one place whatever the
+  observations came from.
+- **A source that mixes up measured readings and forecasts is a bug**, and
+  `DataSources` throws `IllegalStateException` rather than guessing. The
+  shared contract tests in slice 4 will hold every adapter to this.
+- **Known limit:** the one-day lookback is fixed. A monitor quiet for more
+  than a day is reported as "no air monitor within 50 km".
