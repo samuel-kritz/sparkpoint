@@ -4,12 +4,14 @@ import io.github.samuelkritz.sparkpoint.geo.GeoPoint;
 import io.github.samuelkritz.sparkpoint.geo.GreatCircle;
 import io.github.samuelkritz.sparkpoint.observation.AirQualityReading.Kind;
 import io.github.samuelkritz.sparkpoint.observation.AirQualityReading;
+import io.github.samuelkritz.sparkpoint.observation.ObservationKind;
 import io.github.samuelkritz.sparkpoint.status.Assessment;
 import io.github.samuelkritz.sparkpoint.status.MissingData;
 import io.github.samuelkritz.sparkpoint.status.Reason;
 import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /** Small helpers shared by the rules: checking thresholds and building results. */
 final class RuleSupport {
@@ -24,6 +26,16 @@ final class RuleSupport {
 
     static Assessment missing(String rule, String what) {
         return new Assessment(List.of(), List.of(new MissingData(rule, what)));
+    }
+
+    /**
+     * Missing data for {@code rule} if a data source could not supply {@code kind}; empty if it
+     * could. A rule that needs that kind reports this instead of judging, so a node nobody could
+     * see into is never called clear.
+     */
+    static Optional<Assessment> ifUnavailable(String rule, Observations observations, ObservationKind kind) {
+        return observations.whyUnavailable(kind).map(reason ->
+                missing(rule, kind.wasUnavailable() + ": " + reason));
     }
 
     static void requirePositiveKm(String name, double km) {

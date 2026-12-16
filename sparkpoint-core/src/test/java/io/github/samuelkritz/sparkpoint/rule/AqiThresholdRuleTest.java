@@ -15,8 +15,10 @@ import io.github.samuelkritz.sparkpoint.status.MissingData;
 import io.github.samuelkritz.sparkpoint.status.Status;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed.Unit;
+import io.github.samuelkritz.sparkpoint.observation.ObservationKind;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -158,5 +160,73 @@ class AqiThresholdRuleTest {
     @Test
     void looksAsFarAsItsMonitorRange() {
         assertThat(new AqiThresholdRule(101, 201, 50.0).reachKm()).isEqualTo(50.0);
+    }
+
+    @Test
+    void reportsMissingDataWhenMeasuredAirQualityIsUnavailable() {
+        Observations unavailable = new Observations(
+                List.of(), List.of(), List.of(), Map.of(ObservationKind.MEASURED_AIR_QUALITY, "AirNow did not answer"));
+
+        Assessment assessment = rule.evaluate(NODE, unavailable);
+
+        assertThat(assessment.reasons()).isEmpty();
+        assertThat(assessment.missingData()).containsExactly(
+                new MissingData("air quality", "measured air quality was unavailable: AirNow did not answer"));
+    }
+
+    @Test
+    void stillJudgesMeasuredReadingsWhenOnlyForecastsAreUnavailable() {
+        Observations measuredOnly = new Observations(
+                List.of(), List.of(observed(NEAR_MONITOR, HOUR, 150)), List.of(),
+                Map.of(ObservationKind.AIR_QUALITY_FORECASTS, "the recording has no forecasts"));
+
+        assertThat(onlyReason(rule.evaluate(NODE, measuredOnly)).status()).isEqualTo(Status.WATCH);
+    }
+
+    // The known limit left by the age limits (PR #30): a monitor whose readings are all too old used to
+    // be reported as no monitor at all.
+    @Test
+    void namesTheNearbyMonitorWhoseReadingsAreAllOutdated() {
+        AirQualityReading olderStill = observed(NEAR_MONITOR, Instant.parse("2024-07-26T13:00:00Z"), 90);
+        AirQualityReading lastReport = observed(NEAR_MONITOR, Instant.parse("2024-07-26T14:00:00Z"), 90);
+
+        Assessment assessment = rule.evaluate(NODE, outdated(lastReport, olderStill));
+
+        assertThat(assessment.reasons()).isEmpty();
+        assertThat(assessment.missingData()).containsExactly(new MissingData(
+                "air quality",
+                "the nearest air monitor, 8 km away, last reported at 2024-07-26T14:00:00Z,"
+                        + " which is older than the age limit"));
+    }
+
+    @Test
+    void namesTheNearestOutdatedMonitor() {
+        AirQualityReading far = observed(FAR_MONITOR, Instant.parse("2024-07-26T15:00:00Z"), 90);
+        AirQualityReading near = observed(NEAR_MONITOR, Instant.parse("2024-07-26T14:00:00Z"), 90);
+
+        assertThat(rule.evaluate(NODE, outdated(far, near)).missingData().getFirst().what())
+                .startsWith("the nearest air monitor, 8 km away,");
+    }
+
+    @Test
+    void saysThereIsNoMonitorWhenTheOutdatedOnesAreOutOfRange() {
+        AirQualityReading tooFar = observed(north(ORCHARD, 60.0), Instant.parse("2024-07-26T14:00:00Z"), 90);
+
+        assertThat(rule.evaluate(NODE, outdated(tooFar)).missingData())
+                .containsExactly(new MissingData("air quality", "no air monitor within 50 km"));
+    }
+
+    @Test
+    void aCurrentReadingInRangeWinsOverANearerOutdatedMonitor() {
+        AirQualityReading current = observed(FAR_MONITOR, HOUR, 150);
+        AirQualityReading outdated = observed(NEAR_MONITOR, Instant.parse("2024-07-26T14:00:00Z"), 40);
+
+        Observations observations = new Observations(List.of(), List.of(current), List.of(outdated), Map.of());
+
+        assertThat(onlyReason(rule.evaluate(NODE, observations)).evidence()).isEqualTo(current);
+    }
+
+    private static Observations outdated(AirQualityReading... readings) {
+        return new Observations(List.of(), List.of(), List.of(readings), Map.of());
     }
 }

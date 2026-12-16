@@ -3,6 +3,7 @@ package io.github.samuelkritz.sparkpoint.rule;
 import io.github.samuelkritz.sparkpoint.chain.Node;
 import io.github.samuelkritz.sparkpoint.observation.AirQualityReading.Kind;
 import io.github.samuelkritz.sparkpoint.observation.AirQualityReading;
+import io.github.samuelkritz.sparkpoint.observation.ObservationKind;
 import io.github.samuelkritz.sparkpoint.status.Assessment;
 import io.github.samuelkritz.sparkpoint.status.Status;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed.Unit;
@@ -11,6 +12,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Puts a node on WATCH when the AQI forecast near it reaches a level. A forecast never disrupts.
@@ -44,6 +46,10 @@ public record AqiForecastRule(int watchAqi, double forecastRangeKm) implements N
     public Assessment evaluate(Node node, Observations observations) {
         Objects.requireNonNull(node, "node");
         Objects.requireNonNull(observations, "observations");
+        Optional<Assessment> unavailable = RuleSupport.ifUnavailable(name(), observations, ObservationKind.AIR_QUALITY_FORECASTS);
+        if (unavailable.isPresent()) {
+            return unavailable.get();
+        }
         List<AirQualityReading> nearest = RuleSupport.readingsFromNearestPlace(
                 node.location(), observations.airQualityReadings(), Kind.FORECAST, forecastRangeKm);
         if (nearest.isEmpty()) {

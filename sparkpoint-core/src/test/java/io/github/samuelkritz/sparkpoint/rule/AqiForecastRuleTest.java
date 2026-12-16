@@ -14,8 +14,10 @@ import io.github.samuelkritz.sparkpoint.status.MissingData;
 import io.github.samuelkritz.sparkpoint.status.Status;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed.Unit;
+import io.github.samuelkritz.sparkpoint.observation.ObservationKind;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -133,5 +135,30 @@ class AqiForecastRuleTest {
     @Test
     void looksAsFarAsItsForecastRange() {
         assertThat(new AqiForecastRule(101, 100.0).reachKm()).isEqualTo(100.0);
+    }
+
+    @Test
+    void reportsMissingDataWhenForecastsAreUnavailable() {
+        Observations unavailable = new Observations(
+                List.of(), List.of(), List.of(),
+                Map.of(ObservationKind.AIR_QUALITY_FORECASTS, "the recording has no forecasts"));
+
+        Assessment assessment = rule.evaluate(NODE, unavailable);
+
+        assertThat(assessment.reasons()).isEmpty();
+        assertThat(assessment.missingData()).containsExactly(new MissingData(
+                "air quality forecast", "air-quality forecasts were unavailable: the recording has no forecasts"));
+    }
+
+    @Test
+    void stillJudgesForecastsWhenOnlyMeasuredAirQualityIsUnavailable() {
+        Observations forecastsOnly = new Observations(
+                List.of(), List.of(forecast(NEAR_AREA, TODAY, 160)), List.of(),
+                Map.of(ObservationKind.MEASURED_AIR_QUALITY, "AirNow did not answer"));
+
+        Assessment assessment = rule.evaluate(NODE, forecastsOnly);
+
+        assertThat(assessment.status()).isEqualTo(Status.WATCH);
+        assertThat(assessment.isComplete()).isTrue();
     }
 }

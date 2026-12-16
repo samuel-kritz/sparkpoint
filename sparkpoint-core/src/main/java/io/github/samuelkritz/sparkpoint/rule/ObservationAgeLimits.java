@@ -4,6 +4,7 @@ import io.github.samuelkritz.sparkpoint.observation.AirQualityReading;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -31,7 +32,10 @@ public record ObservationAgeLimits(int fireDetectionMaxAgeHours, int airQualityM
         requireAtLeastOneHour("air-quality age limit", airQualityMaxAgeHours);
     }
 
-    /** The observations that are still current at {@code now}, in their original order. */
+    /**
+     * The observations that are still current at {@code now}, in their original order. Measured
+     * readings left out for age are added to the outdated ones; which kinds were unavailable is kept.
+     */
     public Observations currentAt(Instant now, Observations observations) {
         Objects.requireNonNull(now, "now");
         Objects.requireNonNull(observations, "observations");
@@ -40,13 +44,19 @@ public record ObservationAgeLimits(int fireDetectionMaxAgeHours, int airQualityM
         List<FireDetection> fires = observations.fireDetections().stream()
                 .filter(fire -> !fire.time().isBefore(oldestFire))
                 .toList();
-        List<AirQualityReading> readings = observations.airQualityReadings().stream()
-                .filter(reading -> switch (reading.kind()) {
-                    case OBSERVED -> !reading.time().isBefore(oldestMeasurement);
-                    case FORECAST -> now.isBefore(reading.time().plus(FORECAST_DAY));
-                })
-                .toList();
-        return new Observations(fires, readings);
+        List<AirQualityReading> readings = new ArrayList<>();
+        List<AirQualityReading> outdated = new ArrayList<>(observations.outdatedAirQualityReadings());
+        for (AirQualityReading reading : observations.airQualityReadings()) {
+            switch (reading.kind()) {
+                case OBSERVED -> (reading.time().isBefore(oldestMeasurement) ? outdated : readings).add(reading);
+                case FORECAST -> {
+                    if (now.isBefore(reading.time().plus(FORECAST_DAY))) {
+                        readings.add(reading);
+                    }
+                }
+            }
+        }
+        return new Observations(fires, readings, outdated, observations.unavailable());
     }
 
     private static void requireAtLeastOneHour(String name, int hours) {

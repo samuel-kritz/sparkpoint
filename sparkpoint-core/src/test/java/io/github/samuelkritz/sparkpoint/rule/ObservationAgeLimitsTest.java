@@ -8,8 +8,10 @@ import io.github.samuelkritz.sparkpoint.observation.AirQualityReading;
 import io.github.samuelkritz.sparkpoint.observation.AirQualityReading.Kind;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection.Confidence;
+import io.github.samuelkritz.sparkpoint.observation.ObservationKind;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -121,6 +123,53 @@ class ObservationAgeLimitsTest {
                     .currentAt(Instant.parse(now), new Observations(List.of(), List.of(readings)))
                     .airQualityReadings();
         }
+    }
+
+    @Test
+    void keepsTheMeasuredReadingsItIgnoresAsOutdated() {
+        // So a rule can say a monitor is there but has not reported lately, rather than that there is none.
+        AirQualityReading tooOld = readingAt("2024-07-26T14:00:00Z", Kind.OBSERVED);
+        AirQualityReading current = readingAt("2024-07-26T18:00:00Z", Kind.OBSERVED);
+
+        Observations kept = RECOMMENDED.currentAt(NOW, new Observations(List.of(), List.of(tooOld, current)));
+
+        assertThat(kept.airQualityReadings()).containsExactly(current);
+        assertThat(kept.outdatedAirQualityReadings()).containsExactly(tooOld);
+    }
+
+    @Test
+    void doesNotKeepEndedForecastsOrOldFiresAsOutdated() {
+        AirQualityReading yesterday = readingAt("2024-07-25T07:00:00Z", Kind.FORECAST);
+
+        Observations kept = RECOMMENDED.currentAt(
+                NOW, new Observations(List.of(fireAt("2024-07-24T19:00:00Z")), List.of(yesterday)));
+
+        assertThat(kept.fireDetections()).isEmpty();
+        assertThat(kept.airQualityReadings()).isEmpty();
+        assertThat(kept.outdatedAirQualityReadings()).isEmpty();
+    }
+
+    @Test
+    void keepsReadingsThatWereAlreadyOutdated() {
+        AirQualityReading alreadyOutdated = readingAt("2024-07-26T10:00:00Z", Kind.OBSERVED);
+        AirQualityReading tooOld = readingAt("2024-07-26T14:00:00Z", Kind.OBSERVED);
+
+        Observations kept = RECOMMENDED.currentAt(
+                NOW, new Observations(List.of(), List.of(tooOld), List.of(alreadyOutdated), Map.of()));
+
+        assertThat(kept.outdatedAirQualityReadings()).containsExactly(alreadyOutdated, tooOld);
+    }
+
+    @Test
+    void keepsWhichKindsWereUnavailable() {
+        Map<ObservationKind, String> unavailable = Map.of(
+                ObservationKind.FIRE_DETECTIONS, "FIRMS did not answer",
+                ObservationKind.AIR_QUALITY_FORECASTS, "the recording has no forecasts");
+
+        Observations kept = RECOMMENDED.currentAt(
+                NOW, new Observations(List.of(), List.of(), List.of(), unavailable));
+
+        assertThat(kept.unavailable()).isEqualTo(unavailable);
     }
 
     @Test

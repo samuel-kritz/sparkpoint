@@ -16,8 +16,11 @@ import io.github.samuelkritz.sparkpoint.status.Assessment;
 import io.github.samuelkritz.sparkpoint.status.Status;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed.Unit;
+import io.github.samuelkritz.sparkpoint.observation.ObservationKind;
+import io.github.samuelkritz.sparkpoint.status.MissingData;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -150,5 +153,26 @@ class FireProximityRuleTest {
     @Test
     void looksAsFarAsItsWatchRadius() {
         assertThat(new FireProximityRule(25.0, 5.0, Confidence.NOMINAL).reachKm()).isEqualTo(25.0);
+    }
+
+    @Test
+    void reportsMissingDataWhenFireDetectionsAreUnavailable() {
+        Observations unavailable = new Observations(
+                List.of(), List.of(), List.of(), Map.of(ObservationKind.FIRE_DETECTIONS, "FIRMS did not answer"));
+
+        Assessment assessment = rule.evaluate(NODE, unavailable);
+
+        assertThat(assessment.reasons()).isEmpty();
+        assertThat(assessment.missingData()).containsExactly(
+                new MissingData("fire proximity", "fire detections were unavailable: FIRMS did not answer"));
+    }
+
+    @Test
+    void isNotTroubledByUnavailableAirQuality() {
+        Observations noAir = new Observations(
+                List.of(), List.of(), List.of(),
+                Map.of(ObservationKind.MEASURED_AIR_QUALITY, "down", ObservationKind.AIR_QUALITY_FORECASTS, "down"));
+
+        assertThat(rule.evaluate(NODE, noAir).isComplete()).isTrue();
     }
 }

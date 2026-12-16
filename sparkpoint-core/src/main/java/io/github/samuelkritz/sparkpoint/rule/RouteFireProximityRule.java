@@ -4,12 +4,14 @@ import io.github.samuelkritz.sparkpoint.chain.Node;
 import io.github.samuelkritz.sparkpoint.geo.GreatCircle;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection.Confidence;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection;
+import io.github.samuelkritz.sparkpoint.observation.ObservationKind;
 import io.github.samuelkritz.sparkpoint.status.Assessment;
 import io.github.samuelkritz.sparkpoint.status.Status;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed.Unit;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed;
 import java.util.Comparator;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Disrupts a route when a fire is detected within a corridor around it. The route is the straight
@@ -46,6 +48,10 @@ public record RouteFireProximityRule(double corridorKm, Confidence minimumConfid
         Objects.requireNonNull(from, "from");
         Objects.requireNonNull(to, "to");
         Objects.requireNonNull(observations, "observations");
+        Optional<Assessment> unavailable = RuleSupport.ifUnavailable(name(), observations, ObservationKind.FIRE_DETECTIONS);
+        if (unavailable.isPresent()) {
+            return unavailable.get();
+        }
         return observations.fireDetections().stream()
                 .filter(detection -> detection.confidence().compareTo(minimumConfidence) >= 0)
                 .map(detection -> new Distance(

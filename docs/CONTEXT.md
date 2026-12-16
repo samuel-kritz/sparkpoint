@@ -91,6 +91,19 @@ rules ignore it. Set in the rules file. A forecast has none: it counts until
 the end of the day it forecasts.
 _Avoid_: Expiry, staleness window, TTL
 
+**Unavailable**:
+A data source could not answer for an area and time: it was down, refused
+the request, or is a recording that does not cover them. Unlike a source
+that answered and saw nothing, an unavailable one leaves every rule that
+needs that kind of observation with missing data.
+_Avoid_: Empty, failed, offline (for the result)
+
+**Outdated reading**:
+A measured air-quality reading older than its age limit. The rules do not
+judge by it, but it shows that a monitor is there and has stopped
+reporting, which is reported differently from there being no monitor.
+_Avoid_: Stale reading, expired reading
+
 **Observation time**:
 When something was observed, as opposed to when the source published it.
 Sources are asked for observations by observation time.

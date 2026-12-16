@@ -14,8 +14,11 @@ import io.github.samuelkritz.sparkpoint.status.Assessment;
 import io.github.samuelkritz.sparkpoint.status.Status;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed.Unit;
+import io.github.samuelkritz.sparkpoint.observation.ObservationKind;
+import io.github.samuelkritz.sparkpoint.status.MissingData;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -120,5 +123,17 @@ class RouteFireProximityRuleTest {
     @Test
     void looksAsFarAsItsCorridor() {
         assertThat(new RouteFireProximityRule(5.0, Confidence.NOMINAL).reachKm()).isEqualTo(5.0);
+    }
+
+    @Test
+    void reportsMissingDataWhenFireDetectionsAreUnavailable() {
+        Observations unavailable = new Observations(
+                List.of(), List.of(), List.of(), Map.of(ObservationKind.FIRE_DETECTIONS, "FIRMS did not answer"));
+
+        Assessment assessment = rule.evaluate(FROM, TO, unavailable);
+
+        assertThat(assessment.reasons()).isEmpty();
+        assertThat(assessment.missingData()).containsExactly(
+                new MissingData("route fire proximity", "fire detections were unavailable: FIRMS did not answer"));
     }
 }
