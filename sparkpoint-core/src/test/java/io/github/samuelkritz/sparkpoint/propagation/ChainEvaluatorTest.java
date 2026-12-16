@@ -14,9 +14,12 @@ import io.github.samuelkritz.sparkpoint.observation.AirQualityReading;
 import io.github.samuelkritz.sparkpoint.observation.AirQualityReading.Kind;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection.Confidence;
+import io.github.samuelkritz.sparkpoint.observation.ObservationKind;
+import io.github.samuelkritz.sparkpoint.rule.FireProximityRule;
 import io.github.samuelkritz.sparkpoint.rule.NodeRule;
 import io.github.samuelkritz.sparkpoint.rule.ObservationAgeLimits;
 import io.github.samuelkritz.sparkpoint.rule.Observations;
+import io.github.samuelkritz.sparkpoint.rule.RouteFireProximityRule;
 import io.github.samuelkritz.sparkpoint.rule.RouteRule;
 import io.github.samuelkritz.sparkpoint.rule.RuleSet;
 import io.github.samuelkritz.sparkpoint.status.Assessment;
@@ -387,9 +390,41 @@ class ChainEvaluatorTest {
                     List.of(dayOld, tooOld),
                     List.of(measured, oldMeasurement, forecastToday, forecastYesterday)));
 
-            Observations current = new Observations(List.of(dayOld), List.of(measured, forecastToday));
+            Observations current = new Observations(
+                    List.of(dayOld), List.of(measured, forecastToday), List.of(oldMeasurement), Map.of());
             assertThat(recorder.byNodeRule).hasSize(8).containsOnly(current);
             assertThat(recorder.byRouteRule).hasSize(8).containsOnly(current);
+        }
+    }
+
+    @Nested
+    class WhenFireDetectionsAreUnavailable {
+
+        // The real fire rules, at the recommended thresholds, and no fire detections because FIRMS was down.
+        private final ChainEvaluation evaluation = new ChainEvaluator(
+                        new RuleSet(
+                                List.of(new FireProximityRule(25.0, 5.0, Confidence.NOMINAL)),
+                                List.of(new RouteFireProximityRule(5.0, Confidence.NOMINAL)),
+                                AGE_LIMITS),
+                        AT_PASS)
+                .evaluate(ALMONDS, new Observations(
+                        List.of(), List.of(), List.of(),
+                        Map.of(ObservationKind.FIRE_DETECTIONS, "FIRMS did not answer")));
+
+        @Test
+        void everyNodeReportsMissingDataRatherThanPlainlyClear() {
+            for (NodeStatus node : evaluation.nodes()) {
+                assertThat(node.assessment().missingData()).as(node.node().id().toString()).containsExactly(
+                        new MissingData("fire proximity", "fire detections were unavailable: FIRMS did not answer"));
+            }
+        }
+
+        @Test
+        void everyRouteReportsMissingDataRatherThanPlainlyClear() {
+            for (RouteStatus route : evaluation.routes()) {
+                assertThat(route.assessment().missingData()).as(route.route().toString()).containsExactly(
+                        new MissingData("route fire proximity", "fire detections were unavailable: FIRMS did not answer"));
+            }
         }
     }
 
