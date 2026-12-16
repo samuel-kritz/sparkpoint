@@ -48,14 +48,31 @@ public record Recording(
                     "a recording's span cannot end (" + to + ") before it starts (" + from + ")");
         }
         for (FireDetection fire : fireDetections) {
-            requireInside(area, from, to, "fire detection", fire);
+            requireInsideArea(area, "fire detection", fire);
+            requireInsideSpan(from, to, "fire detection", fire);
+        }
+        for (AirQualityReading reading : airQualityReadings) {
+            requireInsideArea(area, "air-quality reading", reading);
+            switch (reading.kind()) {
+                case OBSERVED -> requireInsideSpan(from, to, "air-quality reading", reading);
+                // A forecast's time is the start of its day, which may come before the span it covers.
+                case FORECAST -> {
+                    if (!forecastsRecorded) {
+                        throw new IllegalArgumentException(
+                                "the recording says no forecasts were recorded, but it holds " + reading);
+                    }
+                }
+            }
         }
     }
 
-    private static void requireInside(BoundingBox area, Instant from, Instant to, String what, Observation observation) {
+    private static void requireInsideArea(BoundingBox area, String what, Observation observation) {
         if (!area.contains(observation.location())) {
             throw new IllegalArgumentException(what + " " + observation + " is outside the recording's area");
         }
+    }
+
+    private static void requireInsideSpan(Instant from, Instant to, String what, Observation observation) {
         if (observation.time().isBefore(from) || observation.time().isAfter(to)) {
             throw new IllegalArgumentException(what + " " + observation + " is outside the recording's span");
         }

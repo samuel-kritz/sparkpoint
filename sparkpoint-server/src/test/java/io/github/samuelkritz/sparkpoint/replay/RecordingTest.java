@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import io.github.samuelkritz.sparkpoint.geo.BoundingBox;
 import io.github.samuelkritz.sparkpoint.geo.GeoPoint;
+import io.github.samuelkritz.sparkpoint.observation.AirQualityReading;
+import io.github.samuelkritz.sparkpoint.observation.AirQualityReading.Kind;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection.Confidence;
 import java.time.Instant;
@@ -75,6 +77,43 @@ class RecordingTest {
     @Test
     void acceptsASpanOfOneInstant() {
         assertThat(new Recording(AREA, FROM, FROM, true, List.of(), List.of()).from()).isEqualTo(FROM);
+    }
+
+    @Test
+    void refusesAnAirQualityReadingOutsideItsArea() {
+        AirQualityReading west = new AirQualityReading(new GeoPoint(39.75, -122.6), FROM, 80, Kind.FORECAST);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new Recording(AREA, FROM, TO, true, List.of(), List.of(west)))
+                .withMessage("air-quality reading " + west + " is outside the recording's area");
+    }
+
+    @Test
+    void refusesAMeasuredReadingOutsideItsSpan() {
+        AirQualityReading late = new AirQualityReading(INSIDE, Instant.parse("2024-07-28T01:00:00Z"), 80, Kind.OBSERVED);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new Recording(AREA, FROM, TO, true, List.of(), List.of(late)))
+                .withMessage("air-quality reading " + late + " is outside the recording's span");
+    }
+
+    @Test
+    void acceptsAForecastWhoseDayStartedBeforeItsSpan() {
+        // The span starts at 00:00 UTC on 25 July, which is still 24 July in California. The forecast
+        // for 24 July starts at 07:00 UTC that day and covers the span's first seven hours.
+        AirQualityReading dayBefore = new AirQualityReading(INSIDE, Instant.parse("2024-07-24T07:00:00Z"), 80, Kind.FORECAST);
+
+        assertThat(new Recording(AREA, FROM, TO, true, List.of(), List.of(dayBefore)).airQualityReadings())
+                .containsExactly(dayBefore);
+    }
+
+    @Test
+    void refusesForecastsWhenItSaysNoneWereRecorded() {
+        AirQualityReading forecast = new AirQualityReading(INSIDE, Instant.parse("2024-07-26T07:00:00Z"), 80, Kind.FORECAST);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new Recording(AREA, FROM, TO, false, List.of(), List.of(forecast)))
+                .withMessage("the recording says no forecasts were recorded, but it holds " + forecast);
     }
 
     @Test
