@@ -10,9 +10,12 @@ import io.github.samuelkritz.sparkpoint.chain.NodeType;
 import io.github.samuelkritz.sparkpoint.chain.Route;
 import io.github.samuelkritz.sparkpoint.chain.SupplyChain;
 import io.github.samuelkritz.sparkpoint.geo.GeoPoint;
+import io.github.samuelkritz.sparkpoint.observation.AirQualityReading;
+import io.github.samuelkritz.sparkpoint.observation.AirQualityReading.Kind;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection.Confidence;
 import io.github.samuelkritz.sparkpoint.rule.NodeRule;
+import io.github.samuelkritz.sparkpoint.rule.ObservationAgeLimits;
 import io.github.samuelkritz.sparkpoint.rule.Observations;
 import io.github.samuelkritz.sparkpoint.rule.RouteRule;
 import io.github.samuelkritz.sparkpoint.rule.RuleSet;
@@ -24,7 +27,10 @@ import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed.Unit;
 import io.github.samuelkritz.sparkpoint.status.UpstreamDelayed;
 import io.github.samuelkritz.sparkpoint.status.UpstreamDelayed.Cause;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +54,8 @@ class ChainEvaluatorTest {
 
     private static final Instant PASS = Instant.parse("2024-07-25T09:42:00Z");
     private static final Observations NO_OBSERVATIONS = new Observations(List.of(), List.of());
+    private static final ObservationAgeLimits AGE_LIMITS = new ObservationAgeLimits(24, 3);
+    private static final Clock AT_PASS = Clock.fixed(PASS, ZoneOffset.UTC);
 
     private static final List<Node> NODES = List.of(
             node("bees"), node("chico"), node("vina"), node("huller"),
@@ -356,48 +364,32 @@ class ChainEvaluatorTest {
         void givesEveryRuleTheSameObservations() {
             Observations seen = new Observations(
                     List.of(new FireDetection(new GeoPoint(1, 1), PASS, Confidence.HIGH)), List.of());
-            List<Observations> byNodeRule = new ArrayList<>();
-            List<Observations> byRouteRule = new ArrayList<>();
-            NodeRule recordingNodeRule = new NodeRule() {
-                @Override
-                public String name() {
-                    return "recording";
-                }
+            RecordingRules recorder = new RecordingRules();
 
-                @Override
-                public double reachKm() {
-                    return 0.0;
-                }
+            recorder.evaluator().evaluate(ALMONDS, seen);
 
-                @Override
-                public Assessment evaluate(Node node, Observations observations) {
-                    byNodeRule.add(observations);
-                    return new Assessment(List.of(), List.of());
-                }
-            };
-            RouteRule recordingRouteRule = new RouteRule() {
-                @Override
-                public String name() {
-                    return "recording";
-                }
+            assertThat(recorder.byNodeRule).hasSize(8).containsOnly(seen);
+            assertThat(recorder.byRouteRule).hasSize(8).containsOnly(seen);
+        }
 
-                @Override
-                public double reachKm() {
-                    return 0.0;
-                }
+        @Test
+        void givesTheRulesOnlyObservationsThatAreCurrentByTheClock() {
+            // The clock reads PASS; the age limits are 24 hours for fires and 3 hours for air quality.
+            FireDetection dayOld = fire(PASS.minus(Duration.ofHours(24)));
+            FireDetection tooOld = fire(PASS.minus(Duration.ofHours(25)));
+            AirQualityReading measured = reading(PASS.minus(Duration.ofHours(3)), Kind.OBSERVED);
+            AirQualityReading oldMeasurement = reading(PASS.minus(Duration.ofHours(4)), Kind.OBSERVED);
+            AirQualityReading forecastToday = reading(PASS.minus(Duration.ofHours(9)), Kind.FORECAST);
+            AirQualityReading forecastYesterday = reading(PASS.minus(Duration.ofHours(33)), Kind.FORECAST);
+            RecordingRules recorder = new RecordingRules();
 
-                @Override
-                public Assessment evaluate(Node from, Node to, Observations observations) {
-                    byRouteRule.add(observations);
-                    return new Assessment(List.of(), List.of());
-                }
-            };
+            recorder.evaluator().evaluate(ALMONDS, new Observations(
+                    List.of(dayOld, tooOld),
+                    List.of(measured, oldMeasurement, forecastToday, forecastYesterday)));
 
-            new ChainEvaluator(new RuleSet(List.of(recordingNodeRule), List.of(recordingRouteRule)))
-                    .evaluate(ALMONDS, seen);
-
-            assertThat(byNodeRule).hasSize(8).containsOnly(seen);
-            assertThat(byRouteRule).hasSize(8).containsOnly(seen);
+            Observations current = new Observations(List.of(dayOld), List.of(measured, forecastToday));
+            assertThat(recorder.byNodeRule).hasSize(8).containsOnly(current);
+            assertThat(recorder.byRouteRule).hasSize(8).containsOnly(current);
         }
     }
 
@@ -423,9 +415,11 @@ class ChainEvaluatorTest {
 
     @Test
     void needsItsInputs() {
-        ChainEvaluator evaluator = new ChainEvaluator(new RuleSet(List.of(), List.of()));
+        RuleSet noRules = new RuleSet(List.of(), List.of(), AGE_LIMITS);
+        ChainEvaluator evaluator = new ChainEvaluator(noRules, AT_PASS);
 
-        assertThatNullPointerException().isThrownBy(() -> new ChainEvaluator(null));
+        assertThatNullPointerException().isThrownBy(() -> new ChainEvaluator(null, AT_PASS));
+        assertThatNullPointerException().isThrownBy(() -> new ChainEvaluator(noRules, null));
         assertThatNullPointerException().isThrownBy(() -> evaluator.evaluate(null, NO_OBSERVATIONS));
         assertThatNullPointerException().isThrownBy(() -> evaluator.evaluate(ALMONDS, null));
     }
@@ -446,7 +440,7 @@ class ChainEvaluatorTest {
     }
 
     private static ChainEvaluation evaluate(SupplyChain chain, List<NodeRule> nodeRules, List<RouteRule> routeRules) {
-        return new ChainEvaluator(new RuleSet(nodeRules, routeRules)).evaluate(chain, NO_OBSERVATIONS);
+        return new ChainEvaluator(new RuleSet(nodeRules, routeRules, AGE_LIMITS), AT_PASS).evaluate(chain, NO_OBSERVATIONS);
     }
 
     private static double delayOf(ChainEvaluation evaluation, String node) {
@@ -461,6 +455,59 @@ class ChainEvaluatorTest {
 
     private static RouteRule routeRule(Set<Route> disrupted) {
         return new FakeRouteRule(disrupted);
+    }
+
+    private static FireDetection fire(Instant time) {
+        return new FireDetection(new GeoPoint(1, 1), time, Confidence.HIGH);
+    }
+
+    private static AirQualityReading reading(Instant time, Kind kind) {
+        return new AirQualityReading(new GeoPoint(1, 1), time, 150, kind);
+    }
+
+    /** One node rule and one route rule that note the observations they are given and judge nothing. */
+    private static final class RecordingRules {
+
+        final List<Observations> byNodeRule = new ArrayList<>();
+        final List<Observations> byRouteRule = new ArrayList<>();
+
+        ChainEvaluator evaluator() {
+            NodeRule nodeRule = new NodeRule() {
+                @Override
+                public String name() {
+                    return "recording";
+                }
+
+                @Override
+                public double reachKm() {
+                    return 0.0;
+                }
+
+                @Override
+                public Assessment evaluate(Node node, Observations observations) {
+                    byNodeRule.add(observations);
+                    return new Assessment(List.of(), List.of());
+                }
+            };
+            RouteRule routeRule = new RouteRule() {
+                @Override
+                public String name() {
+                    return "recording";
+                }
+
+                @Override
+                public double reachKm() {
+                    return 0.0;
+                }
+
+                @Override
+                public Assessment evaluate(Node from, Node to, Observations observations) {
+                    byRouteRule.add(observations);
+                    return new Assessment(List.of(), List.of());
+                }
+            };
+            return new ChainEvaluator(new RuleSet(List.of(nodeRule), List.of(routeRule), AGE_LIMITS), AT_PASS);
+        }
     }
 
     /** Gives the named nodes the given status, and reports missing data at the blind ones. */
