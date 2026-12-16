@@ -41,7 +41,7 @@ public final class RecordingReader {
     static final String FIRE_DETECTIONS = "fire-detections.csv";
     static final String AIR_QUALITY_READINGS = "air-quality-readings.csv";
     static final String FIRE_HEADER = "time,latitude,longitude,confidence";
-    static final String AIR_HEADER = "time,latitude,longitude,aqi,kind";
+    static final String AIR_QUALITY_HEADER = "time,latitude,longitude,aqi,kind";
 
     /** Compiled once; a {@link Schema} is immutable and safe to share between threads. */
     private static final Schema SCHEMA = SchemaCheckedXml.schema(RecordingReader.class, "recording.xsd");
@@ -59,7 +59,7 @@ public final class RecordingReader {
         Manifest manifest = readManifest(folder.resolve(MANIFEST), problems);
         List<FireDetection> fires = readCsv(folder.resolve(FIRE_DETECTIONS), FIRE_HEADER, problems, values ->
                 new FireDetection(point(values[1], values[2]), time(values[0]), confidence(values[3])));
-        List<AirQualityReading> readings = readCsv(folder.resolve(AIR_QUALITY_READINGS), AIR_HEADER, problems, values ->
+        List<AirQualityReading> readings = readCsv(folder.resolve(AIR_QUALITY_READINGS), AIR_QUALITY_HEADER, problems, values ->
                 new AirQualityReading(point(values[1], values[2]), time(values[0]), aqi(values[3]), kind(values[4])));
         if (!problems.isEmpty()) {
             throw new InvalidRecordingException(problems);
@@ -98,7 +98,8 @@ public final class RecordingReader {
                     Instant.parse(span.getAttribute("to").strip()),
                     root.getAttribute("forecasts").equals("recorded"));
         } catch (IllegalArgumentException | DateTimeException impossible) {
-            // The schema accepts some times Java cannot read, such as a year past 9999 without a plus sign.
+            // An impossible area, or a time the schema accepts but Java cannot read (a year past 9999
+            // written without a plus sign).
             problems.add(MANIFEST + ": " + impossible.getMessage());
             return null;
         }

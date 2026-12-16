@@ -37,7 +37,7 @@ public final class ReplayAirQualitySource implements AirQualitySource {
                 .orElseGet(() -> new Fetched<>(recording.airQualityReadings().stream()
                         .filter(reading -> reading.kind() == Kind.OBSERVED)
                         .filter(reading -> area.contains(reading.location()))
-                        .filter(reading -> !reading.time().isBefore(from) && !reading.time().isAfter(to))
+                        .filter(reading -> Recording.within(from, to, reading.time()))
                         .toList()));
     }
 

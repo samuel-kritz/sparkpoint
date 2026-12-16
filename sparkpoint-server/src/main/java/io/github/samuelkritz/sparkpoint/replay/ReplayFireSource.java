@@ -30,7 +30,7 @@ public final class ReplayFireSource implements FireDataSource {
                 .<SourceResult<FireDetection>>map(Unavailable::new)
                 .orElseGet(() -> new Fetched<>(recording.fireDetections().stream()
                         .filter(fire -> area.contains(fire.location()))
-                        .filter(fire -> !fire.time().isBefore(from) && !fire.time().isAfter(to))
+                        .filter(fire -> Recording.within(from, to, fire.time()))
                         .toList()));
     }
 }

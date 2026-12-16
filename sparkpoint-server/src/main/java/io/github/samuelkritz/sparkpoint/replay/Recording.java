@@ -73,9 +73,14 @@ public record Recording(
     }
 
     private static void requireInsideSpan(Instant from, Instant to, String what, Observation observation) {
-        if (observation.time().isBefore(from) || observation.time().isAfter(to)) {
+        if (!within(from, to, observation.time())) {
             throw new IllegalArgumentException(what + " " + observation + " is outside the recording's span");
         }
+    }
+
+    /** Whether {@code time} is from {@code from} to {@code to}, both included. */
+    static boolean within(Instant from, Instant to, Instant time) {
+        return !time.isBefore(from) && !time.isAfter(to);
     }
 
     /** Why the recording cannot answer for this area and span, or empty if it covers all of them. */
