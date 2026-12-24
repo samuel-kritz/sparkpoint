@@ -1188,7 +1188,7 @@ java -jar sparkpoint.jar evaluate <chain.xml> --rules <rules.xml> --replay <reco
 ```
 
 The options can come in any order, and all are required. `--at` is a UTC time
-such as `2024-07-25T19:00:00Z`.
+ending in `Z`, such as `2024-07-25T19:00:00Z`, as in a recording.
 
 ```mermaid
 flowchart TD
@@ -1196,7 +1196,7 @@ flowchart TD
     Parse -->|no| E2[what is wrong + usage<br/>exit code 2]
     Parse -->|yes| Read[Read the chain, the rules and the recording]
     Read --> Usable{all usable?}
-    Usable -->|no| E1[every problem in every file<br/>exit code 1]
+    Usable -->|no| E1[the problems found in each file<br/>exit code 1]
     Usable -->|yes| Fetch[Fetch for the area of interest at the given time]
     Fetch --> Eval[Evaluate with a clock fixed at the same time]
     Eval --> Report[Print the report<br/>exit code 0]
@@ -1238,9 +1238,11 @@ Decisions:
 - **The exit code says whether the chain could be evaluated, not how it is
   doing.** A disrupted chain exits with 0. Rejected: a code per status, which
   a script could confuse with a failure.
-- **Every problem in every file is reported together**, each starting with
-  its file, in line with the readers. Bad arguments stop at the first one,
-  with the usage text.
+- **The problems in all three inputs are reported together**, each starting
+  with its file or folder. Each reader decides how many it can find in one go:
+  a recording, for example, stops at its first observation outside its area.
+  Whether the area around the chain is supported is checked only once every
+  input is usable. Bad arguments stop at the first one, with the usage text.
 - **One runnable jar, built by the Maven Shade plugin** (Sam's decision,
   2026-12-24), so `java -jar` is all a user needs. Rejected: a class path
   typed by hand, and a shell script, which would not run on Windows.
@@ -1249,5 +1251,7 @@ Decisions:
 - **Known limit:** when a recording does not cover the area or time asked
   for, the same long reason fills every row. The coordinates in it are not
   rounded.
+- **Known limit:** a recording file that is not UTF-8 text is reported with
+  the folder but not which of its files it is.
 - **Known limit:** the report names the rule, measured value and limit, but
   not when or where the observation behind it was made.

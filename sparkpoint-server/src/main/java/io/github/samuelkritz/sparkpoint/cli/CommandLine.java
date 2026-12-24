@@ -35,7 +35,8 @@ import java.util.function.Function;
  * time, and prints the result as plain text. It needs no network access and no API keys.
  *
  * <p>The exit code says whether the chain could be evaluated, not how it is doing: a disrupted chain
- * still exits with 0. Everything wrong with the files is reported together.
+ * still exits with 0. The problems each reader finds in its
+ * file or folder are reported together.
  */
 public final class CommandLine {
 

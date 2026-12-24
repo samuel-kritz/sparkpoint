@@ -181,7 +181,7 @@ diagrams are written.
 | 4 | **Server** | Concurrent poll scheduler, SQLite history, change detection, publisher, trend | Poll-cycle sequence diagram; schema |
 | 5 | **RPC** | `.proto` contract, gRPC service with status stream, server `main` | RPC sequence diagram |
 | 6 | **Dashboard** | Status table, hand-drawn map, detail pane, timeline, alerts, replay controls, editing route delay estimates | Client structure; screenshots |
-| 7 | **Polish and demo** | Outlook view, demo script, packaged launchers, final documentation pass | Demo walkthrough |
+| 7 | **Polish and demo** | Outlook view, demo script, packaged launchers for the server and dashboard, final documentation pass | Demo walkthrough |
 
 The first runnable demo arrives at the end of Milestone 3 (command line), and
 the first end-to-end client-server demo at the end of Milestone 6.

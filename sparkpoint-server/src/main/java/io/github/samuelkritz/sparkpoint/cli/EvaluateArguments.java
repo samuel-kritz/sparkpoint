@@ -51,8 +51,8 @@ record EvaluateArguments(Path chain, Path rules, Path replay, Instant at) {
         while (words.hasNext()) {
             String word = words.next();
             if (OPTIONS.contains(word)) {
-                String value = words.hasNext() ? words.next() : "--";
-                if (value.startsWith("--")) {
+                String value = words.hasNext() ? words.next() : null;
+                if (value == null || value.startsWith("--")) {
                     throw new UsageException(word + " needs a value");
                 }
                 if (options.put(word, value) != null) {
@@ -89,9 +89,12 @@ record EvaluateArguments(Path chain, Path rules, Path replay, Instant at) {
 
     private static Instant time(String value) throws UsageException {
         try {
-            return Instant.parse(value);
+            if (value.endsWith("Z")) {
+                return Instant.parse(value);
+            }
         } catch (DateTimeParseException notATime) {
-            throw new UsageException("--at must be a time such as 2024-07-25T19:00:00Z, but was \"" + value + "\"");
+            // Reported below, the same as a time that is not in UTC.
         }
+        throw new UsageException("--at must be a UTC time such as 2024-07-25T19:00:00Z, but was \"" + value + "\"");
     }
 }

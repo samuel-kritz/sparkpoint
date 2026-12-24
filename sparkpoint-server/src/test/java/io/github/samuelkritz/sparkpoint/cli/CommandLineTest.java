@@ -56,7 +56,7 @@ class CommandLineTest {
     void printsTheChainImpactThenNodesThenRoutesWithReasonsAndMissingData() {
         Result result = run("evaluate", CHAIN, "--rules", RULES, "--replay", RECORDING, "--at", AT);
 
-        // Worked out by hand. The nearest fire is 0.03 degrees of latitude north of the orchard:
+        // Worked out by hand. The nearest fire detection is 0.03 degrees of latitude north of the orchard:
         // 0.03 x 111.195 = 3.3 km, which is also the nearest it comes to both of the orchard's routes.
         // The huller stands at the monitor that last read 154, and hives is 0.04 degrees (4.4 km) north
         // of it. Delays: 72 (the bee route's own estimate), + 0.75, + 2.
@@ -96,7 +96,7 @@ class CommandLineTest {
 
     @Test
     void showsWhatTheRecordingDoesNotCoverAsMissingAtEveryNodeAndRoute() {
-        // Noon is less than a day into the recording, so the day of fires and readings asked for starts before it.
+        // Noon is less than a day into the recording, so the day of observations asked for starts before it.
         Result result = run("evaluate", CHAIN, "--rules", RULES, "--replay", RECORDING, "--at", "2024-07-25T12:00:00Z");
 
         assertThat(result.out()).startsWith("IMPACT  0 of 5 nodes affected (0 disrupted, 0 delayed); 2 on watch; 5 with missing data\n");
@@ -138,7 +138,10 @@ class CommandLineTest {
                 arguments(List.of("evaluate", "c.xml", "d.xml"), "unexpected argument \"d.xml\""),
                 arguments(
                         List.of("evaluate", "c.xml", "--rules", "r.xml", "--replay", "rec", "--at", "yesterday"),
-                        "--at must be a time such as 2024-07-25T19:00:00Z, but was \"yesterday\""));
+                        "--at must be a UTC time such as 2024-07-25T19:00:00Z, but was \"yesterday\""),
+                arguments(
+                        List.of("evaluate", "c.xml", "--rules", "r.xml", "--replay", "rec", "--at", "2024-07-25T19:00:00+02:00"),
+                        "--at must be a UTC time such as 2024-07-25T19:00:00Z, but was \"2024-07-25T19:00:00+02:00\""));
     }
 
     @Nested
@@ -185,7 +188,7 @@ class CommandLineTest {
         }
 
         @Test
-        void saysWhichFilesAreNotReadableText() throws IOException {
+        void saysWhenAFileOrRecordingIsNotReadableText() throws IOException {
             // The byte 0xFF never appears in UTF-8 text.
             byte[] notText = {'<', (byte) 0xFF};
             Path chain = Files.write(folder.resolve("chain.xml"), notText);
