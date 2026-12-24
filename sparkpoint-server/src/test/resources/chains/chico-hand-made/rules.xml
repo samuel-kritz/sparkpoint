@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Shorter distances than samples/rules.xml, so that everything asked for is inside the hand-made recording. -->
+<rules>
+    <fireProximity watchRadiusKm="10" disruptionRadiusKm="5" minimumConfidence="nominal"/>
+    <airQuality watchAqi="101" disruptionAqi="201" monitorRangeKm="10"/>
+    <airQualityForecast watchAqi="90" forecastRangeKm="10"/>
+    <routeFireProximity corridorKm="4" minimumConfidence="nominal"/>
+    <observationAge fireDetectionMaxAgeHours="24" airQualityMaxAgeHours="6"/>
+</rules>
