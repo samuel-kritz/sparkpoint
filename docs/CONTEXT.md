@@ -70,6 +70,16 @@ An observation of the US Air Quality Index at a place, either measured or
 forecast.
 _Avoid_: AQI value, measurement
 
+**Forecast area**:
+A place an agency forecasts air quality for, such as a city. A forecast stands
+at one point in it.
+_Avoid_: Reporting area (AirNow's name), forecast zone, region
+
+**Issue time**:
+When a forecast was issued, as opposed to the day it forecasts. The same day is
+usually forecast several times, and the latest one issued counts.
+_Avoid_: Publication time, forecast time
+
 **Data source**:
 Where observations come from: a live service such as NASA FIRMS or EPA
 AirNow, or a recording.

@@ -19,7 +19,7 @@ public final class RecordingWriter {
     private RecordingWriter() {}
 
     /**
-     * Creates the folder and writes the three files into it. The manifest
+     * Creates the folder and writes the recording's files into it. The manifest
      * is written last, so a folder left half written by a failure has none and cannot be read.
      *
      * @throws UncheckedIOException if the folder or a file cannot be written
@@ -31,6 +31,10 @@ public final class RecordingWriter {
                     recording.fireDetections().stream().map(RecordingWriter::line));
             writeLines(folder.resolve(RecordingReader.AIR_QUALITY_READINGS), RecordingReader.AIR_QUALITY_HEADER,
                     recording.airQualityReadings().stream().map(RecordingWriter::line));
+            if (recording.forecastsRecorded()) {
+                writeLines(folder.resolve(RecordingReader.FORECASTS), RecordingReader.FORECAST_HEADER,
+                        recording.forecasts().stream().map(RecordingWriter::line));
+            }
             Files.writeString(folder.resolve(RecordingReader.MANIFEST), manifest(recording));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -49,6 +53,10 @@ public final class RecordingWriter {
 
     private static String line(AirQualityReading reading) {
         return timeAndPlace(reading) + "," + reading.aqi() + "," + reading.kind().name().toLowerCase(Locale.ROOT);
+    }
+
+    private static String line(IssuedForecast issued) {
+        return issued.issued() + "," + timeAndPlace(issued.forecast()) + "," + issued.forecast().aqi();
     }
 
     private static String timeAndPlace(Observation observation) {

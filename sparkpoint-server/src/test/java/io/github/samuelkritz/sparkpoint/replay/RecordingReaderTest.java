@@ -30,14 +30,22 @@ class RecordingReaderTest {
             """;
     private static final String FIRE_HEADER = "time,latitude,longitude,confidence\n";
     private static final String AIR_QUALITY_HEADER = "time,latitude,longitude,aqi,kind\n";
+    private static final String FORECAST_HEADER = "issued,time,latitude,longitude,aqi\n";
 
     @TempDir
     Path folder;
 
     private Path write(String manifest, String fires, String air) throws IOException {
+        return write(manifest, fires, air, FORECAST_HEADER);
+    }
+
+    private Path write(String manifest, String fires, String air, String forecasts) throws IOException {
         Files.writeString(folder.resolve("recording.xml"), manifest);
         Files.writeString(folder.resolve("fire-detections.csv"), fires);
         Files.writeString(folder.resolve("air-quality-readings.csv"), air);
+        if (forecasts != null) {
+            Files.writeString(folder.resolve("air-quality-forecasts.csv"), forecasts);
+        }
         return folder;
     }
 
@@ -60,10 +68,11 @@ class RecordingReaderTest {
                         new FireDetection(new GeoPoint(39.86, -121.64), Instant.parse("2024-07-25T09:42:00Z"), Confidence.NOMINAL),
                         new FireDetection(new GeoPoint(39.9, -121.6), Instant.parse("2024-07-25T21:12:00Z"), Confidence.LOW)),
                 List.of(
-                        new AirQualityReading(new GeoPoint(39.75, -121.85), Instant.parse("2024-07-25T07:00:00Z"), 95, Kind.FORECAST),
                         new AirQualityReading(new GeoPoint(39.73, -121.84), Instant.parse("2024-07-25T18:00:00Z"), 62, Kind.OBSERVED),
                         new AirQualityReading(new GeoPoint(39.73, -121.84), Instant.parse("2024-07-25T19:00:00Z"), 154, Kind.OBSERVED),
-                        new AirQualityReading(new GeoPoint(39.6, -122.0), Instant.parse("2024-07-25T19:00:00Z"), 48, Kind.OBSERVED)));
+                        new AirQualityReading(new GeoPoint(39.6, -122.0), Instant.parse("2024-07-25T19:00:00Z"), 48, Kind.OBSERVED)),
+                List.of(new IssuedForecast(Instant.parse("2024-07-24T22:00:00Z"), new AirQualityReading(
+                        new GeoPoint(39.75, -121.85), Instant.parse("2024-07-25T07:00:00Z"), 95, Kind.FORECAST))));
 
         assertThat(RecordingReader.read(handMade)).isEqualTo(expected);
     }
@@ -71,11 +80,12 @@ class RecordingReaderTest {
     @Test
     void readsARecordingWithNoObservationsAndNoForecasts() throws IOException {
         Recording recording = RecordingReader.read(write(
-                MANIFEST.replace("\"recorded\"", "\"notRecorded\""), FIRE_HEADER, AIR_QUALITY_HEADER));
+                MANIFEST.replace("\"recorded\"", "\"notRecorded\""), FIRE_HEADER, AIR_QUALITY_HEADER, null));
 
         assertThat(recording.forecastsRecorded()).isFalse();
         assertThat(recording.fireDetections()).isEmpty();
         assertThat(recording.airQualityReadings()).isEmpty();
+        assertThat(recording.forecasts()).isEmpty();
     }
 
     @Test
@@ -108,7 +118,11 @@ class RecordingReaderTest {
                     AIR_QUALITY_HEADER
                             + "2024-07-25T18:00:00Z,39.73,-121.84,-5,observed\n"
                             + "2024-07-25T18:00:00Z,39.73,-121.84,62.5,observed\n"
-                            + "2024-07-25T18:00:00Z,39.73,-121.84,62,measured\n"));
+                            + "2024-07-25T18:00:00Z,39.73,-121.84,62,measured\n"
+                            + "2024-07-25T07:00:00Z,39.73,-121.84,62,forecast\n",
+                    FORECAST_HEADER
+                            + "24 July,2024-07-25T07:00:00Z,39.75,-121.85,95\n"
+                            + "2024-07-24T22:00:00Z,2024-07-25,39.75,-121.85,95\n"));
 
             assertThat(problems).containsExactly(
                     "fire-detections.csv line 2: confidence must be low, nominal or high, but was \"medium\"",
@@ -120,7 +134,12 @@ class RecordingReaderTest {
                     "fire-detections.csv line 8: latitude must be between -90.0 and 90.0 degrees, but was 95.0",
                     "air-quality-readings.csv line 2: an AQI cannot be negative, but was -5",
                     "air-quality-readings.csv line 3: aqi must be a whole number, but was \"62.5\"",
-                    "air-quality-readings.csv line 4: kind must be observed or forecast, but was \"measured\"");
+                    "air-quality-readings.csv line 4: kind must be observed, but was \"measured\"; forecasts go in"
+                            + " air-quality-forecasts.csv",
+                    "air-quality-readings.csv line 5: kind must be observed, but was \"forecast\"; forecasts go in"
+                            + " air-quality-forecasts.csv",
+                    "air-quality-forecasts.csv line 2: issued must be a UTC time such as 2024-07-25T09:42:00Z, but was \"24 July\"",
+                    "air-quality-forecasts.csv line 3: time must be a UTC time such as 2024-07-25T09:42:00Z, but was \"2024-07-25\"");
         }
 
         @Test
@@ -137,6 +156,16 @@ class RecordingReaderTest {
         void namesEveryMissingFile() {
             assertThat(problemsReading(folder)).containsExactly(
                     "recording.xml is missing", "fire-detections.csv is missing", "air-quality-readings.csv is missing");
+        }
+
+        @Test
+        void needsTheForecastFileOnlyWhenTheManifestSaysForecastsWereRecordedAndRefusesForecastsOtherwise()
+                throws IOException {
+            assertThat(problemsReading(write(MANIFEST, FIRE_HEADER, AIR_QUALITY_HEADER, null)))
+                    .containsExactly("air-quality-forecasts.csv is missing");
+            assertThat(problemsReading(write(MANIFEST.replace("\"recorded\"", "\"notRecorded\""), FIRE_HEADER,
+                            AIR_QUALITY_HEADER, FORECAST_HEADER + "2024-07-24T22:00:00Z,2024-07-25T07:00:00Z,39.75,-121.85,95\n")))
+                    .singleElement().asString().startsWith("the recording says no forecasts were recorded, but it holds ");
         }
 
         @Test

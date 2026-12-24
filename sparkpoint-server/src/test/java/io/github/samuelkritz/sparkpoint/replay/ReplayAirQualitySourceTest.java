@@ -16,14 +16,25 @@ class ReplayAirQualitySourceTest implements AirQualitySourceContract {
 
     @Override
     public AirQualitySource sourceHolding(List<AirQualityReading> readings) {
-        return new ReplayAirQualitySource(new Recording(COVERED_AREA, COVERED_FROM, COVERED_TO, true, List.of(), readings));
+        // The contract's forecasts were all issued before it asks about them.
+        return holding(
+                readings.stream().filter(reading -> reading.kind() == Kind.OBSERVED).toList(),
+                readings.stream()
+                        .filter(reading -> reading.kind() == Kind.FORECAST)
+                        .map(forecast -> new IssuedForecast(COVERED_FROM, forecast))
+                        .toList());
+    }
+
+    private static AirQualitySource holding(List<AirQualityReading> measured, List<IssuedForecast> forecasts) {
+        return new ReplayAirQualitySource(
+                new Recording(COVERED_AREA, COVERED_FROM, COVERED_TO, true, List.of(), measured, forecasts));
     }
 
     @Override
     public AirQualitySource sourceThatCannotAnswer() {
         // A recording of the right place, but a year earlier.
         Recording lastYear = new Recording(COVERED_AREA, Instant.parse("2023-07-25T00:00:00Z"),
-                Instant.parse("2023-07-28T00:00:00Z"), true, List.of(), List.of());
+                Instant.parse("2023-07-28T00:00:00Z"), true, List.of(), List.of(), List.of());
         return new ReplayAirQualitySource(lastYear);
     }
 
@@ -35,12 +46,36 @@ class ReplayAirQualitySourceTest implements AirQualitySourceContract {
     @Test
     void answersForecastsUnavailableWhenTheRecordingHasNoneButStillAnswersMeasuredReadings() {
         AirQualitySource withoutForecasts = new ReplayAirQualitySource(
-                new Recording(COVERED_AREA, COVERED_FROM, COVERED_TO, false, List.of(), List.of(MEASURED)));
+                new Recording(COVERED_AREA, COVERED_FROM, COVERED_TO, false, List.of(), List.of(MEASURED), List.of()));
 
         assertThat(withoutForecasts.forecasts(ASKED_AREA, ASKED_AT))
                 .isEqualTo(new Unavailable<>("the recording has no air-quality forecasts"));
         assertThat(withoutForecasts.measured(ASKED_AREA, ASKED_FROM, ASKED_TO))
                 .isEqualTo(new Fetched<>(List.of(MEASURED)));
+    }
+
+    private static IssuedForecast issued(String time, String dayStart, int aqi) {
+        return new IssuedForecast(Instant.parse(time),
+                new AirQualityReading(INSIDE, Instant.parse(dayStart), aqi, Kind.FORECAST));
+    }
+
+    @Test
+    void answersWithTheLatestForecastIssuedByTheTimeForEachDayAndNeverALaterOne() {
+        // Listed out of order, so the answer cannot come from the order in the recording.
+        IssuedForecast revisedToday = issued("2024-07-26T18:00:00Z", "2024-07-26T07:00:00Z", 130);
+        IssuedForecast today = issued("2024-07-25T22:00:00Z", "2024-07-26T07:00:00Z", 90);
+        IssuedForecast tomorrow = issued("2024-07-25T22:00:00Z", "2024-07-27T07:00:00Z", 95);
+        IssuedForecast revisedTomorrow = issued("2024-07-26T22:00:00Z", "2024-07-27T07:00:00Z", 160);
+        AirQualitySource source = holding(List.of(), List.of(revisedTomorrow, revisedToday, today, tomorrow));
+
+        assertThat(source.forecasts(ASKED_AREA, Instant.parse("2024-07-25T21:59:59Z")))
+                .isEqualTo(new Fetched<AirQualityReading>(List.of()));
+        assertThat(source.forecasts(ASKED_AREA, Instant.parse("2024-07-25T22:00:00Z")))
+                .isEqualTo(new Fetched<>(List.of(today.forecast(), tomorrow.forecast())));
+        assertThat(source.forecasts(ASKED_AREA, Instant.parse("2024-07-26T21:59:59Z")))
+                .isEqualTo(new Fetched<>(List.of(revisedToday.forecast(), tomorrow.forecast())));
+        assertThat(source.forecasts(ASKED_AREA, Instant.parse("2024-07-26T22:00:00Z")))
+                .isEqualTo(new Fetched<>(List.of(revisedTomorrow.forecast(), revisedToday.forecast())));
     }
 
     @Test

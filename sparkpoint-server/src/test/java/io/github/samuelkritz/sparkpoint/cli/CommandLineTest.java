@@ -103,9 +103,10 @@ class CommandLineTest {
 
         // The distance was worked out from the recording by a separate script, not with SparkPoint.
         assertThat(result.out()).contains("orchard-chico  DELAYED  72 h     fire proximity 7.4 km (limit 25 km); ");
-        // The recording covers the whole chain: only forecasts, which it does not have, are unavailable.
-        assertThat(result.out()).contains("the recording has no air-quality forecasts")
-                .doesNotContain("fire detections were unavailable", "measured air quality was unavailable");
+        // Stockton's forecast, 2 km from the cold store, looked up in AirNow's file by a separate script.
+        assertThat(result.out()).contains("; air quality forecast AQI 105 (limit 101); upstream processor delayed");
+        // The recording covers the whole chain.
+        assertThat(result.out()).contains("; 0 with missing data; ").doesNotContain("missing: ");
         assertThat(result.exitCode()).isZero();
     }
 
@@ -117,6 +118,7 @@ class CommandLineTest {
         assertThat(result.err()).isEqualTo(problem + "\n"
                 + "usage: evaluate <chain.xml> --rules <rules.xml> --replay <recording folder> --at <time>\n"
                 + "       record --fires <FIRMS file> [--fires <FIRMS file> ...] --air <AirNow folder>\n"
+                + "              [--forecasts <AirNow forecast folder>]\n"
                 + "              --area <south,west,north,east> --from <time> --to <time> --out <new folder>\n"
                 + "       <time> is in UTC, such as 2024-07-25T19:00:00Z\n");
         assertThat(result.out()).isEmpty();
