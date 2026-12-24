@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
@@ -48,7 +49,7 @@ class CommandLineTest {
         // of it. Delays: 72 (the bee route's own estimate), + 0.75, + 2.
         String noAir = "missing: air quality (no air monitor within 10 km)";
         String noForecast = "missing: air quality forecast (no air-quality forecast within 10 km)";
-        String smoke = "air quality AQI 154 (limit 101); air quality forecast AQI 95 (limit 90)";
+        String smoke = "air quality AQI 154 (watch from 101); air quality forecast AQI 95 (watch from 90)";
         assertThat(result.out()).isEqualTo(String.join("\n",
                 "IMPACT  3 of 5 nodes affected (1 disrupted, 2 delayed); 1 on watch; 3 with missing data;"
                         + " longest delay 74.75 h",
@@ -56,16 +57,16 @@ class CommandLineTest {
                 "NODE     STATUS     DELAY    WHY",
                 "bees     CLEAR      -        " + noAir + "; " + noForecast,
                 "hives    WATCH      -        " + smoke,
-                "orchard  DISRUPTED  72 h     fire proximity 3.3 km (limit 5 km); route bees -> orchard disrupted; "
+                "orchard  DISRUPTED  72 h     fire proximity 3.3 km (disrupted within 5 km); route bees -> orchard disrupted; "
                         + noAir + "; " + noForecast,
                 "huller   DELAYED    72.75 h  " + smoke
                         + "; route orchard -> huller disrupted; upstream orchard disrupted",
                 "store    DELAYED    74.75 h  upstream huller delayed; " + noForecast,
                 "",
                 "ROUTE              STATUS     WHY",
-                "bees -> orchard    DISRUPTED  route fire proximity 3.3 km (limit 4 km)",
+                "bees -> orchard    DISRUPTED  route fire proximity 3.3 km (disrupted within 4 km)",
                 "hives -> huller    CLEAR      -",
-                "orchard -> huller  DISRUPTED  route fire proximity 3.3 km (limit 4 km)",
+                "orchard -> huller  DISRUPTED  route fire proximity 3.3 km (disrupted within 4 km)",
                 "huller -> store    CLEAR      -",
                 ""));
         assertThat(result.err()).isEmpty();
@@ -102,9 +103,9 @@ class CommandLineTest {
                 "--replay", samples + "/recordings/park-fire-2024", "--at", "2024-07-25T12:00:00Z");
 
         // The distance was worked out from the recording by a separate script, not with SparkPoint.
-        assertThat(result.out()).contains("orchard-chico  DELAYED  72 h     fire proximity 7.4 km (limit 25 km); ");
+        assertThat(result.out()).contains("orchard-chico  DELAYED  72 h     fire proximity 7.4 km (watch within 25 km); ");
         // Stockton's forecast, 2 km from the cold store, looked up in AirNow's file by a separate script.
-        assertThat(result.out()).contains("; air quality forecast AQI 105 (limit 101); upstream processor delayed");
+        assertThat(result.out()).contains("; air quality forecast AQI 105 (watch from 101); upstream processor delayed");
         // The recording covers the whole chain.
         assertThat(result.out()).contains("; 0 with missing data; ").doesNotContain("missing: ");
         assertThat(result.exitCode()).isZero();
@@ -117,10 +118,13 @@ class CommandLineTest {
 
         assertThat(result.err()).isEqualTo(problem + "\n"
                 + "usage: evaluate <chain.xml> --rules <rules.xml> --replay <recording folder> --at <time>\n"
+                + "       timeline <chain.xml> --rules <rules.xml> --replay <recording folder>\n"
+                + "                --from <time> --to <time> --every <interval>\n"
                 + "       record --fires <FIRMS file> [--fires <FIRMS file> ...] --air <AirNow folder>\n"
                 + "              [--forecasts <AirNow forecast folder>]\n"
                 + "              --area <south,west,north,east> --from <time> --to <time> --out <new folder>\n"
-                + "       <time> is in UTC, such as 2024-07-25T19:00:00Z\n");
+                + "       <time> is in UTC, such as 2024-07-25T19:00:00Z\n"
+                + "       <interval> is in hours or minutes, such as 3h or 30m\n");
         assertThat(result.out()).isEmpty();
         assertThat(result.exitCode()).isEqualTo(2);
     }
@@ -145,7 +149,25 @@ class CommandLineTest {
                         "--at must be a UTC time such as 2024-07-25T19:00:00Z, but was \"yesterday\""),
                 arguments(
                         List.of("evaluate", "c.xml", "--rules", "r.xml", "--replay", "rec", "--at", "2024-07-25T19:00:00+02:00"),
-                        "--at must be a UTC time such as 2024-07-25T19:00:00Z, but was \"2024-07-25T19:00:00+02:00\""));
+                        "--at must be a UTC time such as 2024-07-25T19:00:00Z, but was \"2024-07-25T19:00:00+02:00\""),
+                arguments(timeline(AT, AT), "--every is missing"),
+                arguments(timeline(AT, "2024-07-25T23:59:59Z", "--every", "3h"), "--to cannot be before --from"),
+                arguments(timeline(AT, AT, "--every", "3"), badInterval("3")),
+                arguments(timeline(AT, AT, "--every", "0h"), badInterval("0h")),
+                arguments(timeline(AT, AT, "--every", "-3h"), badInterval("-3h")),
+                arguments(timeline(AT, AT, "--every", "1h30m"), badInterval("1h30m")),
+                arguments(timeline(AT, AT, "--every", "99999999999999999999h"), badInterval("99999999999999999999h")));
+    }
+
+    private static List<String> timeline(String from, String to, String... more) {
+        List<String> args = new ArrayList<>(
+                List.of("timeline", "c.xml", "--rules", "r.xml", "--replay", "rec", "--from", from, "--to", to));
+        args.addAll(List.of(more));
+        return args;
+    }
+
+    private static String badInterval(String value) {
+        return "--every must be whole hours or minutes such as 3h or 30m, but was \"" + value + "\"";
     }
 
     @Nested
@@ -175,6 +197,14 @@ class CommandLineTest {
                     chain + ": no such file",
                     rules + ": no such file",
                     recording + ": no such folder");
+        }
+
+        @Test
+        void refusesATimelineOverThemToo() {
+            assertRefused(
+                    run("timeline", CHAIN, "--rules", "no-rules.xml", "--replay", RECORDING,
+                            "--from", AT, "--to", AT, "--every", "3h"),
+                    "no-rules.xml: no such file");
         }
 
         @Test

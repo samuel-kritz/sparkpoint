@@ -2,7 +2,7 @@
 <!--
   Sample supply chain: almonds from the northern Sacramento Valley.
 
-  Pollination hives are trucked in from Washington, two orchards feed a huller, and the processor
+  Pollination hives are trucked in from Redding, two orchards feed a huller, and the processor
   ships to export and to a restaurant customer. The orchards sit beside the area burned by the
   2024 Park Fire, which the recording in recordings/park-fire-2024 covers.
 
@@ -11,7 +11,7 @@
   transitHours are rough driving times. If a route, or the place it starts from, is cut off, the
   places downstream are delayed by the time to send a replacement: the transit hours added up. A
   delayHours attribute replaces that with your own estimate, as on the Chico bee route, where finding
-  other hives in pollination season would take about three days, not an 11-hour drive.
+  other hives in pollination season would take about three days, not a 90-minute drive.
 
   The xsi attribute below is only a hint that lets an editor such as IntelliJ IDEA check the file
   as you type. SparkPoint always validates against its own built-in copy of the schema.
@@ -19,7 +19,7 @@
 <supplyChain xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xsi:noNamespaceSchemaLocation="../sparkpoint-core/src/main/resources/io/github/samuelkritz/sparkpoint/chain/supply-chain.xsd">
     <nodes>
-        <node id="bees" name="Puget Sound Apiaries" type="supplier" latitude="47.6062" longitude="-122.3321"/>
+        <node id="bees" name="Redding Bee Supplier" type="supplier" latitude="40.5865" longitude="-122.3917"/>
         <node id="orchard-chico" name="Chico Almond Orchard" type="farm" latitude="39.7285" longitude="-121.8375"/>
         <node id="orchard-vina" name="Vina Almond Orchard" type="farm" latitude="39.9332" longitude="-122.0530"/>
         <node id="huller" name="Orland Huller and Sheller" type="processor" latitude="39.7474" longitude="-122.1964"/>
@@ -29,8 +29,8 @@
         <node id="restaurant" name="San Francisco Restaurant" type="customer" latitude="37.7749" longitude="-122.4194"/>
     </nodes>
     <routes>
-        <route from="bees" to="orchard-chico" transitHours="11" delayHours="72"/>
-        <route from="bees" to="orchard-vina" transitHours="11"/>
+        <route from="bees" to="orchard-chico" transitHours="1.5" delayHours="72"/>
+        <route from="bees" to="orchard-vina" transitHours="1"/>
         <route from="orchard-chico" to="huller" transitHours="0.75"/>
         <route from="orchard-vina" to="huller" transitHours="0.5"/>
         <route from="huller" to="processor" transitHours="2"/>

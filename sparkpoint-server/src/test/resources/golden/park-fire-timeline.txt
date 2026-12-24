@@ -1,0 +1,216 @@
+2024-07-24T00:00:00Z
+IMPACT  0 of 8 nodes affected (0 disrupted, 0 delayed); 2 on watch; 0 with missing data
+
+NODE           STATUS  DELAY  WHY
+bees           CLEAR   -      -
+orchard-chico  CLEAR   -      -
+orchard-vina   CLEAR   -      -
+huller         CLEAR   -      -
+processor      WATCH   -      air quality forecast AQI 108 (watch from 101)
+cold-store     WATCH   -      air quality forecast AQI 105 (watch from 101)
+port           CLEAR   -      -
+restaurant     CLEAR   -      -
+
+ROUTE                    STATUS  WHY
+bees -> orchard-chico    CLEAR   -
+bees -> orchard-vina     CLEAR   -
+orchard-chico -> huller  CLEAR   -
+orchard-vina -> huller   CLEAR   -
+huller -> processor      CLEAR   -
+processor -> cold-store  CLEAR   -
+cold-store -> port       CLEAR   -
+processor -> restaurant  CLEAR   -
+
+2024-07-24T09:00:00Z
+IMPACT  0 of 8 nodes affected (0 disrupted, 0 delayed); 1 on watch; 0 with missing data
+
+NODE       STATUS          DELAY  WHY
+processor  WATCH -> CLEAR  -      -
+
+2024-07-24T21:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 0 on watch; 0 with missing data; longest delay 6 h
+
+NODE          STATUS            DELAY  WHY
+orchard-vina  CLEAR -> DELAYED  1 h    route bees -> orchard-vina disrupted
+huller        CLEAR -> DELAYED  1.5 h  upstream orchard-vina delayed
+processor     CLEAR -> DELAYED  3.5 h  fire proximity 13.6 km (watch within 25 km); route huller -> processor disrupted; upstream huller delayed
+cold-store    WATCH -> DELAYED  4.5 h  air quality forecast AQI 105 (watch from 101); upstream processor delayed
+port          CLEAR -> DELAYED  6 h    upstream cold-store delayed
+restaurant    CLEAR -> DELAYED  5.5 h  upstream processor delayed
+
+ROUTE                 STATUS              WHY
+bees -> orchard-vina  CLEAR -> DISRUPTED  route fire proximity 3.1 km (disrupted within 5 km)
+huller -> processor   CLEAR -> DISRUPTED  route fire proximity 2.6 km (disrupted within 5 km)
+
+2024-07-25T00:00:00Z
+IMPACT  7 of 8 nodes affected (0 disrupted, 7 delayed); 0 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE           STATUS            DELAY    WHY
+orchard-chico  CLEAR -> DELAYED  72 h     fire proximity 7.7 km (watch within 25 km); route bees -> orchard-chico disrupted
+huller         DELAYED           72.75 h  upstream orchard-chico delayed; upstream orchard-vina delayed
+
+ROUTE                  STATUS              WHY
+bees -> orchard-chico  CLEAR -> DISRUPTED  route fire proximity 3.2 km (disrupted within 5 km)
+
+2024-07-25T12:00:00Z
+IMPACT  7 of 8 nodes affected (0 disrupted, 7 delayed); 0 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE          STATUS   DELAY    WHY
+orchard-vina  DELAYED  1 h      fire proximity 13.5 km (watch within 25 km); route bees -> orchard-vina disrupted
+cold-store    DELAYED  75.75 h  fire proximity 22.7 km (watch within 25 km); air quality forecast AQI 105 (watch from 101); upstream processor delayed
+
+2024-07-25T21:00:00Z
+IMPACT  7 of 8 nodes affected (0 disrupted, 7 delayed); 0 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE       STATUS   DELAY    WHY
+processor  DELAYED  74.75 h  fire proximity 20.3 km (watch within 25 km); upstream huller delayed
+
+ROUTE                STATUS              WHY
+huller -> processor  DISRUPTED -> CLEAR  -
+
+2024-07-26T00:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 1 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE          STATUS            DELAY    WHY
+orchard-vina  DELAYED -> WATCH  -        fire proximity 13 km (watch within 25 km)
+huller        DELAYED           72.75 h  upstream orchard-chico delayed
+
+ROUTE                 STATUS              WHY
+bees -> orchard-vina  DISRUPTED -> CLEAR  -
+
+2024-07-26T09:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 1 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE        STATUS   DELAY    WHY
+cold-store  DELAYED  75.75 h  fire proximity 22.7 km (watch within 25 km); upstream processor delayed
+
+2024-07-26T12:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 1 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE        STATUS   DELAY    WHY
+cold-store  DELAYED  75.75 h  upstream processor delayed
+
+2024-07-26T21:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 1 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE       STATUS   DELAY    WHY
+processor  DELAYED  74.75 h  upstream huller delayed
+
+2024-07-28T21:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 2 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE  STATUS          DELAY  WHY
+bees  CLEAR -> WATCH  -      air quality AQI 126 (watch from 101)
+
+2024-07-29T00:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 2 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE           STATUS   DELAY    WHY
+orchard-chico  DELAYED  72 h     air quality forecast AQI 101 (watch from 101); route bees -> orchard-chico disrupted
+orchard-vina   WATCH    -        fire proximity 16.6 km (watch within 25 km); air quality forecast AQI 101 (watch from 101)
+huller         DELAYED  72.75 h  air quality forecast AQI 101 (watch from 101); upstream orchard-chico delayed
+
+2024-07-29T09:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 2 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE           STATUS   DELAY    WHY
+orchard-chico  DELAYED  72 h     route bees -> orchard-chico disrupted
+orchard-vina   WATCH    -        fire proximity 16.6 km (watch within 25 km)
+huller         DELAYED  72.75 h  upstream orchard-chico delayed
+
+2024-07-29T12:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 1 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE           STATUS          DELAY  WHY
+bees           WATCH -> CLEAR  -      -
+orchard-chico  DELAYED         72 h   fire proximity 24.3 km (watch within 25 km); route bees -> orchard-chico disrupted
+
+2024-07-29T15:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 2 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE  STATUS          DELAY  WHY
+bees  CLEAR -> WATCH  -      air quality AQI 114 (watch from 101)
+
+2024-07-29T18:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 1 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE  STATUS          DELAY  WHY
+bees  WATCH -> CLEAR  -      -
+
+2024-07-29T21:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 1 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE       STATUS   DELAY    WHY
+huller     DELAYED  72.75 h  fire proximity 6.2 km (watch within 25 km); route orchard-chico -> huller disrupted; upstream orchard-chico delayed
+processor  DELAYED  74.75 h  route huller -> processor disrupted; upstream huller delayed
+
+ROUTE                    STATUS              WHY
+orchard-chico -> huller  CLEAR -> DISRUPTED  route fire proximity 4.3 km (disrupted within 5 km)
+huller -> processor      CLEAR -> DISRUPTED  route fire proximity 1.9 km (disrupted within 5 km)
+
+2024-07-30T00:00:00Z
+IMPACT  6 of 8 nodes affected (0 disrupted, 6 delayed); 2 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE       STATUS          DELAY    WHY
+bees       CLEAR -> WATCH  -        fire proximity 15.3 km (watch within 25 km)
+processor  DELAYED         74.75 h  air quality forecast AQI 101 (watch from 101); route huller -> processor disrupted; upstream huller delayed
+
+2024-07-30T12:00:00Z
+IMPACT  5 of 8 nodes affected (0 disrupted, 5 delayed); 1 on watch; 0 with missing data; longest delay 5.25 h
+
+NODE           STATUS            DELAY   WHY
+orchard-chico  DELAYED -> CLEAR  -       -
+orchard-vina   WATCH -> CLEAR    -       -
+huller         DELAYED           0.75 h  fire proximity 6.1 km (watch within 25 km); route orchard-chico -> huller disrupted
+cold-store     DELAYED           3.75 h  fire proximity 23 km (watch within 25 km); upstream processor delayed
+
+ROUTE                  STATUS              WHY
+bees -> orchard-chico  DISRUPTED -> CLEAR  -
+
+2024-07-30T21:00:00Z
+IMPACT  5 of 8 nodes affected (0 disrupted, 5 delayed); 3 on watch; 0 with missing data; longest delay 5.25 h
+
+NODE           STATUS          DELAY  WHY
+orchard-chico  CLEAR -> WATCH  -      air quality AQI 143 (watch from 101)
+orchard-vina   CLEAR -> WATCH  -      air quality AQI 143 (watch from 101)
+
+2024-07-31T00:00:00Z
+IMPACT  0 of 8 nodes affected (0 disrupted, 0 delayed); 2 on watch; 0 with missing data
+
+NODE           STATUS            DELAY  WHY
+bees           WATCH -> CLEAR    -      -
+orchard-chico  WATCH -> CLEAR    -      -
+orchard-vina   WATCH -> CLEAR    -      -
+huller         DELAYED -> CLEAR  -      -
+processor      DELAYED -> WATCH  -      air quality forecast AQI 101 (watch from 101)
+cold-store     DELAYED -> WATCH  -      fire proximity 23 km (watch within 25 km)
+port           DELAYED -> CLEAR  -      -
+restaurant     DELAYED -> CLEAR  -      -
+
+ROUTE                    STATUS              WHY
+orchard-chico -> huller  DISRUPTED -> CLEAR  -
+huller -> processor      DISRUPTED -> CLEAR  -
+
+2024-07-31T12:00:00Z
+IMPACT  0 of 8 nodes affected (0 disrupted, 0 delayed); 2 on watch; 0 with missing data
+
+NODE           STATUS          DELAY  WHY
+orchard-chico  CLEAR -> WATCH  -      fire proximity 23.8 km (watch within 25 km)
+cold-store     WATCH -> CLEAR  -      -
+
+2024-08-01T00:00:00Z
+IMPACT  5 of 8 nodes affected (0 disrupted, 5 delayed); 2 on watch; 0 with missing data; longest delay 5 h
+
+NODE           STATUS            DELAY  WHY
+orchard-chico  WATCH             -      fire proximity 23.8 km (watch within 25 km); air quality forecast AQI 101 (watch from 101)
+orchard-vina   CLEAR -> WATCH    -      fire proximity 16.8 km (watch within 25 km); air quality forecast AQI 101 (watch from 101)
+huller         CLEAR -> DELAYED  0.5 h  fire proximity 8.8 km (watch within 25 km); air quality forecast AQI 101 (watch from 101); route orchard-vina -> huller disrupted
+processor      WATCH -> DELAYED  2.5 h  air quality forecast AQI 105 (watch from 101); upstream huller delayed
+cold-store     CLEAR -> DELAYED  3.5 h  upstream processor delayed
+port           CLEAR -> DELAYED  5 h    upstream cold-store delayed
+restaurant     CLEAR -> DELAYED  4.5 h  upstream processor delayed
+
+ROUTE                   STATUS              WHY
+orchard-vina -> huller  CLEAR -> DISRUPTED  route fire proximity 4.2 km (disrupted within 5 km)
+
+END  65 steps, the last at 2024-08-01T00:00:00Z; 22 with changes

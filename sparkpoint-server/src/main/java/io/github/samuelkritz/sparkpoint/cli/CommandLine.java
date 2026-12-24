@@ -24,6 +24,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +32,8 @@ import java.util.function.Function;
 
 /**
  * The command line. {@code evaluate} evaluates a supply chain with a rules file against a recording, at
- * one time, and prints the result as plain text; it needs no network access and no API keys.
+ * one time, and prints the result as plain text. {@code timeline} does so at regular steps through the
+ * recording and prints only what changed at each. Neither needs network access or API keys.
  * {@code record} makes a recording from public bulk files (see {@link RecordCommand}).
  *
  * <p>The exit code says whether the command could do its work, not how the chain is doing: a disrupted
@@ -45,10 +47,13 @@ public final class CommandLine {
 
     private static final String USAGE = """
             usage: evaluate <chain.xml> --rules <rules.xml> --replay <recording folder> --at <time>
+                   timeline <chain.xml> --rules <rules.xml> --replay <recording folder>
+                            --from <time> --to <time> --every <interval>
                    record --fires <FIRMS file> [--fires <FIRMS file> ...] --air <AirNow folder>
                           [--forecasts <AirNow forecast folder>]
                           --area <south,west,north,east> --from <time> --to <time> --out <new folder>
-                   <time> is in UTC, such as 2024-07-25T19:00:00Z""";
+                   <time> is in UTC, such as 2024-07-25T19:00:00Z
+                   <interval> is in hours or minutes, such as 3h or 30m""";
 
     private CommandLine() {}
 
@@ -65,6 +70,7 @@ public final class CommandLine {
             List<String> rest = List.of(args).subList(1, args.length);
             boolean done = switch (args[0]) {
                 case "evaluate" -> evaluate(EvaluateArguments.parse(rest), out, err);
+                case "timeline" -> timeline(TimelineArguments.parse(rest), out, err);
                 case "record" -> RecordCommand.run(RecordArguments.parse(rest), out, err);
                 default -> throw new UsageException("unknown command \"" + args[0] + "\"");
             };
@@ -78,30 +84,77 @@ public final class CommandLine {
 
     /** Whether the chain could be evaluated; if not, {@code err} has been told why. */
     private static boolean evaluate(EvaluateArguments arguments, PrintStream out, PrintStream err) {
+        ReplayedChain replayed = read(arguments.chain(), arguments.rules(), arguments.replay(), err);
+        if (replayed == null) {
+            return false;
+        }
+        EvaluationReport.lines(replayed.evaluateAt(arguments.at())).forEach(out::println);
+        return true;
+    }
+
+    /** Whether the chain could be evaluated; if not, {@code err} has been told why. */
+    private static boolean timeline(TimelineArguments arguments, PrintStream out, PrintStream err) {
+        ReplayedChain replayed = read(arguments.chain(), arguments.rules(), arguments.replay(), err);
+        if (replayed == null) {
+            return false;
+        }
+        Instant at = arguments.from();
+        ChainEvaluation before = replayed.evaluateAt(at);
+        printStep(at, EvaluationReport.lines(before), out);
+        int steps = 1;
+        int withChanges = 0;
+        for (Instant next = at.plus(arguments.every()); !next.isAfter(arguments.to()); next = next.plus(arguments.every())) {
+            at = next;
+            steps++;
+            ChainEvaluation now = replayed.evaluateAt(at);
+            List<String> changes = EvaluationReport.changes(before, now);
+            if (!changes.isEmpty()) {
+                withChanges++;
+                printStep(at, changes, out);
+            }
+            before = now;
+        }
+        out.println("END  " + steps + " steps, the last at " + at + "; " + withChanges + " with changes");
+        return true;
+    }
+
+    private static void printStep(Instant at, List<String> lines, PrintStream out) {
+        out.println(at);
+        lines.forEach(out::println);
+        out.println();
+    }
+
+    /** A chain with the rules and the recording to evaluate it with, all known to be usable. */
+    private record ReplayedChain(SupplyChain chain, RuleSet rules, BoundingBox area, DataSources sources) {
+
+        ChainEvaluation evaluateAt(Instant at) {
+            Observations observations = sources.fetch(area, at, rules.observationAgeLimits());
+            // The clock must read the time the observations were fetched for, or the age limits would drop them.
+            return new ChainEvaluator(rules, Clock.fixed(at, ZoneOffset.UTC)).evaluate(chain, observations);
+        }
+    }
+
+    /** What the three inputs hold, or null if any cannot be used; then {@code err} has been told why. */
+    private static ReplayedChain read(Path chainFile, Path rulesFile, Path replay, PrintStream err) {
         List<String> problems = new ArrayList<>();
-        SupplyChain chain = readFile(arguments.chain(), SupplyChainXmlReader::read, problems);
-        RuleSet rules = readFile(arguments.rules(), RulesXmlReader::read, problems);
-        Recording recording = readRecording(arguments.replay(), problems);
+        SupplyChain chain = readFile(chainFile, SupplyChainXmlReader::read, problems);
+        RuleSet rules = readFile(rulesFile, RulesXmlReader::read, problems);
+        Recording recording = readRecording(replay, problems);
         BoundingBox area = null;
         if (problems.isEmpty()) {
             try {
                 area = AreaOfInterest.of(chain, rules);
             } catch (IllegalArgumentException unsupported) {
-                problems.add(arguments.chain() + ": " + unsupported.getMessage());
+                problems.add(chainFile + ": " + unsupported.getMessage());
             }
         }
         if (!problems.isEmpty()) {
             problems.forEach(err::println);
-            return false;
+            return null;
         }
 
         DataSources sources = new DataSources(new ReplayFireSource(recording), new ReplayAirQualitySource(recording));
-        Observations observations = sources.fetch(area, arguments.at(), rules.observationAgeLimits());
-        // The clock must read the time the observations were fetched for, or the age limits would drop them.
-        Clock clock = Clock.fixed(arguments.at(), ZoneOffset.UTC);
-        ChainEvaluation evaluation = new ChainEvaluator(rules, clock).evaluate(chain, observations);
-        EvaluationReport.lines(evaluation).forEach(out::println);
-        return true;
+        return new ReplayedChain(chain, rules, area, sources);
     }
 
     /** What the file holds, or null if it cannot be used; then {@code problems} says why. */

@@ -209,7 +209,7 @@ in the [glossary](CONTEXT.md).
 | 5 | Command line | `evaluate chain.xml --rules rules.xml --replay <dir> --at <instant>`, printing plain text: chain impact, then a table of nodes, then a table of routes. Packaged as one runnable jar, `sparkpoint.jar` (Sam's decision, 2026-12-24, brought forward from Milestone 7). |
 | 6 | Recorder | A `record` command that builds a recording from the bulk files; checks in `samples/recordings/park-fire-2024/` (23 July to 1 August 2024). |
 | 6b | Recorded forecasts | Added on 2026-12-24. The recording format gains `air-quality-forecasts.csv`, which says when each forecast was issued, a replay shows only those issued by then, and the recorder reads AirNow's daily `reportingarea.dat`. |
-| 7 | Timeline | The command line steps through time and prints only changes; an end-to-end golden-file test. |
+| 7 | Timeline | A `timeline` command steps through a recording and prints only changes; an end-to-end golden-file test. The sample chain's bee supplier moves from Seattle to Redding. |
 | 8 | Live FIRMS | Adapter for VIIRS NOAA-20 and NOAA-21 near-real-time data. Needs the map key; one real response is recorded as a test fixture. |
 | 9 | Live AirNow | Adapter for observations and forecasts. Needs the API key; one real response is recorded as a test fixture. |
 
@@ -293,6 +293,12 @@ Milestone 3, also made on 2026-12-15:
 - The recorder keeps only detections FIRMS marks as vegetation fires (Sam's
   decision, 2026-12-24). Live data has no such mark, so a live run can show
   more false alarms than the replay.
+- The sample chain's bee supplier is in Redding, not Seattle (Sam's decision,
+  2026-12-24). The Oregon fires cut the straight route from Seattle, so 7 of
+  8 nodes were delayed before the Park Fire started.
+- A timeline shows a node or route when its reasons or missing data change,
+  not when only a measured value or a delay moves (Sam's decision,
+  2026-12-24).
 - The documentation is published as a site on GitHub Pages, deployed on
   merge to `main`. It is built with Zensical, not MkDocs Material as first
   planned: Material for MkDocs reaches end of life on 5 May 2027 and MkDocs

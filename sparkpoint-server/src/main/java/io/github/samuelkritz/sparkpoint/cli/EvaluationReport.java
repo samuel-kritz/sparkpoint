@@ -7,48 +7,100 @@ import io.github.samuelkritz.sparkpoint.propagation.RouteStatus;
 import io.github.samuelkritz.sparkpoint.status.Assessment;
 import io.github.samuelkritz.sparkpoint.status.MissingData;
 import io.github.samuelkritz.sparkpoint.status.Reason;
+import io.github.samuelkritz.sparkpoint.status.Status;
 import io.github.samuelkritz.sparkpoint.status.ThresholdCrossed;
 import io.github.samuelkritz.sparkpoint.status.UpstreamDelayed;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.OptionalDouble;
 
 /**
- * Writes an evaluation as plain text: the chain impact, then a table of nodes, then a table of routes.
+ * Writes an evaluation, or what changed since an earlier one, as plain text: the chain impact, then a
+ * table of nodes, then a table of routes.
  * Each row gives every reason and all missing data, so no node is shown as plainly clear when a rule
  * could not run there.
  */
 final class EvaluationReport {
 
     private static final String NOTHING = "-";
+    private static final List<String> NODE_COLUMNS = List.of("NODE", "STATUS", "DELAY", "WHY");
+    private static final List<String> ROUTE_COLUMNS = List.of("ROUTE", "STATUS", "WHY");
 
     private EvaluationReport() {}
 
+    /** The whole chain. */
     static List<String> lines(ChainEvaluation evaluation) {
         List<List<String>> nodes = new ArrayList<>();
-        nodes.add(List.of("NODE", "STATUS", "DELAY", "WHY"));
         for (NodeStatus node : evaluation.nodes()) {
-            nodes.add(List.of(
-                    node.node().id().value(),
-                    node.status().name(),
-                    hoursOrNothing(node.delayHours()),
-                    why(node.assessment())));
+            nodes.add(row(node, node.status().name()));
         }
         List<List<String>> routes = new ArrayList<>();
-        routes.add(List.of("ROUTE", "STATUS", "WHY"));
         for (RouteStatus route : evaluation.routes()) {
-            routes.add(List.of(route.route().toString(), route.status().name(), why(route.assessment())));
+            routes.add(row(route, route.status().name()));
         }
-
         List<String> lines = new ArrayList<>();
         lines.add(impact(evaluation.impact()));
-        lines.add("");
-        lines.addAll(aligned(nodes));
-        lines.add("");
-        lines.addAll(aligned(routes));
+        addTable(lines, NODE_COLUMNS, nodes);
+        addTable(lines, ROUTE_COLUMNS, routes);
         return lines;
+    }
+
+    /**
+     * The chain impact and only the nodes and routes that changed between two evaluations of the same
+     * chain, or nothing if none did. A row whose status is the same in both has no arrow: its reasons or
+     * missing data changed.
+     */
+    static List<String> changes(ChainEvaluation before, ChainEvaluation now) {
+        List<List<String>> nodes = new ArrayList<>();
+        for (int i = 0; i < now.nodes().size(); i++) {
+            NodeStatus node = now.nodes().get(i);
+            Assessment earlier = before.nodes().get(i).assessment();
+            if (AssessmentChange.between(earlier, node.assessment())) {
+                nodes.add(row(node, change(earlier.status(), node.status())));
+            }
+        }
+        List<List<String>> routes = new ArrayList<>();
+        for (int i = 0; i < now.routes().size(); i++) {
+            RouteStatus route = now.routes().get(i);
+            Assessment earlier = before.routes().get(i).assessment();
+            if (AssessmentChange.between(earlier, route.assessment())) {
+                routes.add(row(route, change(earlier.status(), route.status())));
+            }
+        }
+        List<String> lines = new ArrayList<>();
+        if (!nodes.isEmpty()) {
+            addTable(lines, NODE_COLUMNS, nodes);
+        }
+        if (!routes.isEmpty()) {
+            addTable(lines, ROUTE_COLUMNS, routes);
+        }
+        if (!lines.isEmpty()) {
+            lines.addFirst(impact(now.impact()));
+        }
+        return lines;
+    }
+
+    private static String change(Status before, Status now) {
+        return before == now ? now.name() : before + " -> " + now;
+    }
+
+    private static List<String> row(NodeStatus node, String status) {
+        return List.of(node.node().id().value(), status, hoursOrNothing(node.delayHours()), why(node.assessment()));
+    }
+
+    private static List<String> row(RouteStatus route, String status) {
+        return List.of(route.route().toString(), status, why(route.assessment()));
+    }
+
+    private static void addTable(List<String> lines, List<String> header, List<List<String>> rows) {
+        List<List<String>> table = new ArrayList<>();
+        table.add(header);
+        table.addAll(rows);
+        lines.add("");
+        lines.addAll(aligned(table));
     }
 
     private static String impact(ChainImpact impact) {
@@ -74,9 +126,10 @@ final class EvaluationReport {
     private static String describe(Reason reason) {
         return switch (reason) {
             case ThresholdCrossed crossed -> crossed.rule() + switch (crossed.unit()) {
-                case KILOMETRES -> " " + number(crossed.measured(), 1) + " km (limit "
+                case KILOMETRES -> " " + number(crossed.measured(), 1) + " km (" + level(crossed) + " within "
                         + number(crossed.threshold(), 2) + " km)";
-                case AQI -> " AQI " + number(crossed.measured(), 0) + " (limit " + number(crossed.threshold(), 0) + ")";
+                case AQI -> " AQI " + number(crossed.measured(), 0) + " (" + level(crossed) + " from "
+                        + number(crossed.threshold(), 0) + ")";
             };
             case UpstreamDelayed delayed -> switch (delayed.cause()) {
                 case UPSTREAM_DISRUPTED -> "upstream " + delayed.route().from() + " disrupted";
@@ -84,6 +137,11 @@ final class EvaluationReport {
                 case ROUTE_DISRUPTED -> "route " + delayed.route() + " disrupted";
             };
         };
+    }
+
+    /** Which of a rule's levels was crossed: watch or disrupted. */
+    private static String level(ThresholdCrossed crossed) {
+        return crossed.status().name().toLowerCase(Locale.ROOT);
     }
 
     private static String hoursOrNothing(OptionalDouble hours) {

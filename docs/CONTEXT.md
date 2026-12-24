@@ -144,3 +144,19 @@ _Avoid_: Importer, downloader (it downloads nothing)
 Running the system against a recording, with a simulated clock in place of
 the real time.
 _Avoid_: Playback, simulation
+
+**Timeline**:
+The supply chain evaluated at regular times through a recording, shown as the
+whole chain at the first and only the changes at each one after it.
+_Avoid_: History, log
+
+**Step**:
+One of the times a timeline evaluates the chain at.
+_Avoid_: Tick, frame
+
+**Change**:
+A reason or missing data that a node or route has at one step and not at the
+step before, or the other way round; a different status always comes with one.
+A measured value or a delay that moves while the reasons stay the same is not
+a change.
+_Avoid_: Update, difference
