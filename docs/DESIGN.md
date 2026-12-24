@@ -60,7 +60,8 @@ flowchart TD
 ```
 
 Dashed modules are planned and do not exist yet. `sparkpoint-server` so far
-holds only the replay adapters (section 11) and the command line (section 12).
+holds only the replay adapters (section 11), the command line (section 12) and
+the recorder (section 13).
 Two rules hold the structure
 together:
 
@@ -1010,7 +1011,7 @@ A **recording** holds the observations for one area and time span, so
 SparkPoint can run without network access or API keys. Package `replay` in
 `sparkpoint-server` reads one from a folder and answers the core source
 interfaces (section 10) from it. Building a recording from the public bulk
-files is the recorder's job (Milestone 3 slice 6). The recording format is
+files is the recorder's job (section 13). The recording format is
 SparkPoint's own (PLAN.md section 8), so the FIRMS and AirNow formats are
 parsed only in the recorder and the live adapters.
 
@@ -1169,7 +1170,7 @@ Decisions:
   implementing both contracts.
 - **Known limit:** `DataSources` asks for a day of measured readings, so in
   the first day of a recording's span measured air quality is unavailable.
-  The recorder (slice 6) can start the span a day before the event.
+  The Park Fire recording starts its span a day before the event.
 - **Known limit:** a recording's observations are held in memory and
   searched in full for every request. The Park Fire recording is expected
   to hold tens of thousands of rows, which is fast enough for the command
@@ -1180,8 +1181,8 @@ Decisions:
 ## 12. Command line
 
 Package `cli` in `sparkpoint-server` holds the first runnable part of
-SparkPoint: the `evaluate` command, which evaluates a chain against a
-recording at one time. It needs no network access and no API keys.
+SparkPoint. This section is about the `evaluate` command, which evaluates a
+chain against a recording at one time; `record` is in section 13. It needs no network access and no API keys.
 
 ```text
 java -jar sparkpoint.jar evaluate <chain.xml> --rules <rules.xml> --replay <recording folder> --at <time>
@@ -1202,7 +1203,8 @@ flowchart TD
     Eval --> Report[Print the report<br/>exit code 0]
 ```
 
-`CommandLine` runs these steps, `EvaluateArguments` reads the arguments, and
+`CommandLine` runs these steps, `EvaluateArguments` reads the arguments (with
+`Options`, which both commands share), and
 `EvaluationReport` turns a `ChainEvaluation` into text. The report goes to
 standard output and problems go to standard error.
 
@@ -1246,8 +1248,8 @@ Decisions:
 - **One runnable jar, built by the Maven Shade plugin** (Sam's decision,
   2026-12-24), so `java -jar` is all a user needs. Rejected: a class path
   typed by hand, and a shell script, which would not run on Windows.
-- **Arguments are read by hand.** There is one command with four values, and
-  a library would be the server's first dependency beyond core.
+- **Arguments are read by hand.** There are two commands with a few options
+  each, and a library would be the server's first dependency beyond core.
 - **Known limit:** when a recording does not cover the area or time asked
   for, the same long reason fills every row. The coordinates in it are not
   rounded.
@@ -1255,3 +1257,64 @@ Decisions:
   the folder but not which of its files it is.
 - **Known limit:** the report names the rule, measured value and limit, but
   not when or where the observation behind it was made.
+
+## 13. Recorder
+
+Package `recorder` in `sparkpoint-server` makes a recording (section 11) from
+the public bulk files, through the `record` command. It is the only part of
+SparkPoint that knows the bulk formats. It downloads nothing: the files must
+already be on disk.
+
+```text
+java -jar sparkpoint.jar record --fires <FIRMS file> [--fires <FIRMS file> ...] --air <AirNow folder>
+    --area <south,west,north,east> --from <time> --to <time> --out <new folder>
+```
+
+```mermaid
+flowchart LR
+    Firms[/FIRMS yearly files<br/>one per satellite/] --> FF[FirmsFile<br/>vegetation fires]
+    Air[/AirNow hourly files<br/>one per hour/] --> AF[AirNowHourlyFiles<br/>highest AQI per monitor and hour]
+    FF --> Keep[Recorder<br/>area and span, in time order]
+    AF --> Keep
+    Keep -->|any problem| Stop[every problem listed,<br/>nothing written]
+    Keep -->|none| Writer[RecordingWriter]
+    Writer --> Out[/recording folder/]
+```
+
+What is read:
+
+| File | Columns used | Kept |
+|---|---|---|
+| FIRMS `viirs-snpp_2024_United_States.csv` and `viirs-jpss1_...` | `latitude`, `longitude`, `acq_date`, `acq_time`, `confidence`, `type` | `type` 0, vegetation fires |
+| AirNow `HourlyAQObs_YYYYMMDDHH.dat` | `Latitude`, `Longitude`, `ValidDate`, `ValidTime`, and the four `_AQI` columns | The highest AQI; lines with none are skipped |
+
+The checked-in recording and how it was made:
+[samples/recordings/park-fire-2024](https://github.com/samuel-kritz/sparkpoint/tree/main/samples/recordings/park-fire-2024).
+
+Decisions:
+
+- **A gap in the files is refused.** Every hour of the span needs its AirNow
+  file, and a FIRMS file must have detections from the span's first day or
+  earlier to its last day or later. Otherwise a missing hour or the wrong
+  year's file would make places look clear. Rejected: recording what is there
+  and warning, since a recording has no way to say it has gaps.
+- **Only vegetation fires are kept** (Sam's decision, 2026-12-24). The yearly
+  files mark volcanoes, other fixed heat sources on land, and offshore ones.
+  Near the sample chain some of those are industrial sites that would disrupt
+  a node all week. Live data has no such mark, so the replay is a little
+  cleaner than a live run.
+- **Detections of the same fire by two satellites are both kept** (PLAN.md
+  section 8). The rules use only the nearest, so it changes nothing.
+- **Columns are found by name**, because FIRMS files differ between products
+  and over time. Confidence may be `l`, `n`, `h` or spelled out, and
+  `acq_time` may lack its leading zeros.
+- **Every bad line is reported, and then nothing is written.** The recording
+  goes to a new folder only, so an earlier one is never overwritten. The
+  manifest is written last, so a folder left half written cannot be read.
+- **The recorder does not download.** That keeps the network out of the build
+  and the tests. The recording's README has the commands.
+- **Known limit:** a satellite outage inside the span cannot be told from a
+  time without fires. Suomi NPP has no detections in the Park Fire area from
+  24 to 28 July 2024; NOAA-20 has some every day.
+- **Known limit:** no forecasts yet (PLAN.md section 5, slice 6b), so the
+  forecast rule reports missing data throughout.

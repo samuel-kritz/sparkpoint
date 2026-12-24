@@ -120,6 +120,16 @@ Stored observations for one area and time span, so the system can run
 without network access or API keys.
 _Avoid_: Replay dataset, replay event, fixture, snapshot
 
+**Bulk file**:
+A public file of past observations that a data source publishes for
+download, such as the FIRMS yearly files. Recordings are made from these.
+_Avoid_: Archive, dump, dataset
+
+**Recorder**:
+The part of SparkPoint that makes a recording from bulk files, for a chosen
+area and time span.
+_Avoid_: Importer, downloader (it downloads nothing)
+
 **Replay**:
 Running the system against a recording, with a simulated clock in place of
 the real time.

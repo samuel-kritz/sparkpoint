@@ -207,7 +207,8 @@ in the [glossary](CONTEXT.md).
 | 3 | Source interfaces | Core `source` package: `FireDataSource` and `AirQualitySource`, returning `Fetched` or `Unavailable`. Observations carry which kinds were unavailable, and rules report that as missing data. This also closes the gap where `FireProximityRule` cannot report missing data. Added on 2026-12-15: `DataSources` asks each source for the window the age limits allow, and the air-quality rule names a nearby monitor whose readings are all outdated. |
 | 4 | Recording and replay | New `sparkpoint-server` module: the recording format (a folder with a manifest, `recording.xml`, that also says whether forecasts were recorded, plus `fire-detections.csv` and `air-quality-readings.csv`), replay sources, contract tests shared by every source, and a small hand-made test recording. |
 | 5 | Command line | `evaluate chain.xml --rules rules.xml --replay <dir> --at <instant>`, printing plain text: chain impact, then a table of nodes, then a table of routes. Packaged as one runnable jar, `sparkpoint.jar` (Sam's decision, 2026-12-24, brought forward from Milestone 7). |
-| 6 | Recorder | Builds a recording from the bulk files; checks in `samples/recordings/park-fire-2024/`. |
+| 6 | Recorder | A `record` command that builds a recording from the bulk files; checks in `samples/recordings/park-fire-2024/` (23 July to 1 August 2024). |
+| 6b | Recorded forecasts | Added on 2026-12-24. The recording format says when each forecast was issued, a replay shows only those issued by then, and the recorder reads AirNow's daily `reportingarea.dat`. |
 | 7 | Timeline | The command line steps through time and prints only changes; an end-to-end golden-file test. |
 | 8 | Live FIRMS | Adapter for VIIRS NOAA-20 and NOAA-21 near-real-time data. Needs the map key; one real response is recorded as a test fixture. |
 | 9 | Live AirNow | Adapter for observations and forecasts. Needs the API key; one real response is recorded as a test fixture. |
@@ -228,7 +229,7 @@ in the [glossary](CONTEXT.md).
 | Risk | Mitigation |
 |---|---|
 | The live APIs cannot serve the 2024 Park Fire. AirNow retired its lat/lon historical and forecast endpoints on 30 September 2026 (they now return 410), and the FIRMS API returns 1 to 5 days per call. | Build the recording from public bulk files that need no key (checked 2026-12-15): FIRMS yearly US CSVs under `firms.modaps.eosdis.nasa.gov/data/country/` (`viirs-snpp` and `viirs-jpss1`, 2024), and AirNow hourly files `files.airnowtech.org/airnow/2024/YYYYMMDD/HourlyAQObs_*.dat`. Live AirNow uses `/aq/data/` (bounding box, UTC) and `/aq/forecast/current/`. |
-| Satellites are being retired: Suomi NPP ended in November 2026 and MODIS Terra in December 2026. | Live FIRMS uses VIIRS on NOAA-20 and NOAA-21 (near real time). S-NPP stays in the 2024 recording, where it is valid. |
+| Satellites are being retired: Suomi NPP ended in November 2026 and MODIS Terra in December 2026. | Live FIRMS uses VIIRS on NOAA-20 and NOAA-21 (near real time). S-NPP stays in the 2024 recording, where it is valid, though it has no detections in the area from 24 to 28 July 2024 (checked 2026-12-24). |
 | FIRMS CSVs differ between products and over time. | Match columns by header name, not position. Accept confidence as `l/n/h` or `low/nominal/high`. Read `acq_time` as UTC `HHMM` text. The FIRMS API takes a bounding box as `west,south,east,north` and allows 5000 calls per 10 minutes. |
 | Sources publish hours after they observe, and the system asks by observation time. | Accepted as a known limit: a live run can miss detections that have been made but not yet published. |
 | AirNow monitors are sparse in rural areas, so a node may have no reading. | Treat "no data" as an explicit state shown to the user, never as `CLEAR`. |
@@ -278,7 +279,13 @@ Milestone 3, also made on 2026-12-15:
   pollutants.
 - Fire detections are VIIRS only. Duplicates between satellites are kept.
 - Forecasts appear in a replay only if the bulk files contain them;
-  otherwise the forecast rule reports missing data.
+  otherwise the forecast rule reports missing data. (Checked on 2026-12-24:
+  they do, in one `reportingarea.dat` per day. They are recorded in a slice of
+  their own, 6b, because a recording cannot yet say when a forecast was
+  issued.)
+- The recorder keeps only detections FIRMS marks as vegetation fires (Sam's
+  decision, 2026-12-24). Live data has no such mark, so a live run can show
+  more false alarms than the replay.
 - The documentation is published as a site on GitHub Pages, deployed on
   merge to `main`. It is built with Zensical, not MkDocs Material as first
   planned: Material for MkDocs reaches end of life on 5 May 2027 and MkDocs
