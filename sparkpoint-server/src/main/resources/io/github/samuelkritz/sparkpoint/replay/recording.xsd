@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   The manifest of a SparkPoint recording, recording.xml: the area and time span the recording covers,
-  and whether air-quality forecasts were recorded. The observations themselves are in two CSV files in
-  the same folder, fire-detections.csv and air-quality-readings.csv; see the design document.
+  and whether air-quality forecasts were recorded. The observations themselves are in CSV files in
+  the same folder: fire-detections.csv, air-quality-readings.csv and, if forecasts were recorded,
+  air-quality-forecasts.csv; see the design document.
 
   Times are UTC and end in Z. Whether the area is possible (west of east, south of north) and the span
   ends after it starts is checked afterwards by the code, so those checks live in one place.
@@ -16,7 +17,7 @@
                 <xs:element name="span" type="Span"/>
             </xs:all>
             <!--
-              notRecorded: the sources the recording was made from had no forecasts, so a replay answers
+              notRecorded: the recording was made without forecasts, so a replay answers
               forecasts unavailable rather than finding none nearby.
             -->
             <xs:attribute name="forecasts" type="Forecasts" use="required"/>

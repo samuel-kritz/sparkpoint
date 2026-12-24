@@ -26,8 +26,8 @@ import org.w3c.dom.Element;
 
 /**
  * Reads a recording from a folder in SparkPoint's own format: a manifest, {@code recording.xml}, checked
- * against {@code recording.xsd}, and two CSV files, {@code fire-detections.csv} and
- * {@code air-quality-readings.csv}.
+ * against {@code recording.xsd}, and the CSV files {@code fire-detections.csv},
+ * {@code air-quality-readings.csv} and, if forecasts were recorded, {@code air-quality-forecasts.csv}.
  *
  * <p>The CSV files are SparkPoint's own, so they are read strictly: the exact header line, the values
  * in that order, separated by commas with no quoting, and times in UTC ending in {@code Z}. Every
@@ -40,8 +40,10 @@ public final class RecordingReader {
     static final String MANIFEST = "recording.xml";
     static final String FIRE_DETECTIONS = "fire-detections.csv";
     static final String AIR_QUALITY_READINGS = "air-quality-readings.csv";
+    static final String FORECASTS = "air-quality-forecasts.csv";
     static final String FIRE_HEADER = "time,latitude,longitude,confidence";
     static final String AIR_QUALITY_HEADER = "time,latitude,longitude,aqi,kind";
+    static final String FORECAST_HEADER = "issued,time,latitude,longitude,aqi";
 
     /** Compiled once; a {@link Schema} is immutable and safe to share between threads. */
     private static final Schema SCHEMA = SchemaCheckedXml.schema(RecordingReader.class, "recording.xsd");
@@ -58,14 +60,15 @@ public final class RecordingReader {
         List<String> problems = new ArrayList<>();
         Manifest manifest = readManifest(folder.resolve(MANIFEST), problems);
         List<FireDetection> fires = readCsv(folder.resolve(FIRE_DETECTIONS), FIRE_HEADER, problems, values ->
-                new FireDetection(point(values[1], values[2]), time(values[0]), confidence(values[3])));
+                new FireDetection(point(values[1], values[2]), time("time", values[0]), confidence(values[3])));
         List<AirQualityReading> readings = readCsv(folder.resolve(AIR_QUALITY_READINGS), AIR_QUALITY_HEADER, problems, values ->
-                new AirQualityReading(point(values[1], values[2]), time(values[0]), aqi(values[3]), kind(values[4])));
+                new AirQualityReading(point(values[1], values[2]), time("time", values[0]), aqi(values[3]), kind(values[4])));
+        List<IssuedForecast> forecasts = readForecasts(folder.resolve(FORECASTS), manifest, problems);
         if (!problems.isEmpty()) {
             throw new InvalidRecordingException(problems);
         }
         try {
-            return new Recording(manifest.area, manifest.from, manifest.to, manifest.forecastsRecorded, fires, readings);
+            return new Recording(manifest.area, manifest.from, manifest.to, manifest.forecastsRecorded, fires, readings, forecasts);
         } catch (IllegalArgumentException outside) {
             throw new InvalidRecordingException(List.of(outside.getMessage()));
         }
@@ -103,6 +106,17 @@ public final class RecordingReader {
             problems.add(MANIFEST + ": " + impossible.getMessage());
             return null;
         }
+    }
+
+    /** A file that is there although the manifest says there are no forecasts is read too, so that it is refused. */
+    private static List<IssuedForecast> readForecasts(Path file, Manifest manifest, List<String> problems) {
+        boolean expected = manifest != null && manifest.forecastsRecorded;
+        if (!expected && !Files.exists(file)) {
+            return List.of();
+        }
+        return readCsv(file, FORECAST_HEADER, problems, values -> new IssuedForecast(
+                time("issued", values[0]),
+                new AirQualityReading(point(values[2], values[3]), time("time", values[1]), aqi(values[4]), Kind.FORECAST)));
     }
 
     private static double degrees(Element element, String attribute) {
@@ -153,7 +167,7 @@ public final class RecordingReader {
         return rows;
     }
 
-    private static Instant time(String value) {
+    private static Instant time(String name, String value) {
         try {
             if (value.endsWith("Z")) {
                 return Instant.parse(value);
@@ -161,7 +175,7 @@ public final class RecordingReader {
         } catch (DateTimeParseException notATime) {
             // Reported below, the same as a time that is not in UTC.
         }
-        throw new IllegalArgumentException("time must be a UTC time such as 2024-07-25T09:42:00Z, but was \"" + value + "\"");
+        throw new IllegalArgumentException(name + " must be a UTC time such as 2024-07-25T09:42:00Z, but was \"" + value + "\"");
     }
 
     private static GeoPoint point(String latitude, String longitude) {
@@ -195,10 +209,9 @@ public final class RecordingReader {
     }
 
     private static Kind kind(String value) {
-        return switch (value) {
-            case "observed" -> Kind.OBSERVED;
-            case "forecast" -> Kind.FORECAST;
-            default -> throw new IllegalArgumentException("kind must be observed or forecast, but was \"" + value + "\"");
-        };
+        if (value.equals("observed")) {
+            return Kind.OBSERVED;
+        }
+        throw new IllegalArgumentException("kind must be observed, but was \"" + value + "\"; forecasts go in " + FORECASTS);
     }
 }

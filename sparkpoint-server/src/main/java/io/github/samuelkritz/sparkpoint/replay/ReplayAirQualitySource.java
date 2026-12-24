@@ -1,20 +1,24 @@
 package io.github.samuelkritz.sparkpoint.replay;
 
 import io.github.samuelkritz.sparkpoint.geo.BoundingBox;
+import io.github.samuelkritz.sparkpoint.geo.GeoPoint;
 import io.github.samuelkritz.sparkpoint.observation.AirQualityReading;
-import io.github.samuelkritz.sparkpoint.observation.AirQualityReading.Kind;
 import io.github.samuelkritz.sparkpoint.source.AirQualitySource;
 import io.github.samuelkritz.sparkpoint.source.SourceResult;
 import io.github.samuelkritz.sparkpoint.source.SourceResult.Fetched;
 import io.github.samuelkritz.sparkpoint.source.SourceResult.Unavailable;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
  * Answers measured and forecast air quality from a recording. A request that reaches outside the
  * recording's area or span, even partly, is answered unavailable, and so are forecasts from a recording
- * that has none.
+ * that has none. A forecast is answered only from its issue time on, and only until a newer one for the
+ * same place and day is issued.
  */
 public final class ReplayAirQualitySource implements AirQualitySource {
 
@@ -35,7 +39,6 @@ public final class ReplayAirQualitySource implements AirQualitySource {
         return recording.whyNotCovering(area, from, to)
                 .<SourceResult<AirQualityReading>>map(Unavailable::new)
                 .orElseGet(() -> new Fetched<>(recording.airQualityReadings().stream()
-                        .filter(reading -> reading.kind() == Kind.OBSERVED)
                         .filter(reading -> area.contains(reading.location()))
                         .filter(reading -> Recording.within(from, to, reading.time()))
                         .toList()));
@@ -50,10 +53,24 @@ public final class ReplayAirQualitySource implements AirQualitySource {
         }
         return recording.whyNotCovering(area, at, at)
                 .<SourceResult<AirQualityReading>>map(Unavailable::new)
-                .orElseGet(() -> new Fetched<>(recording.airQualityReadings().stream()
-                        .filter(reading -> reading.kind() == Kind.FORECAST)
-                        .filter(reading -> area.contains(reading.location()))
-                        .filter(reading -> at.isBefore(reading.time().plus(FORECAST_DAY)))
+                .orElseGet(() -> new Fetched<>(latestIssuedBy(at).stream()
+                        .filter(forecast -> area.contains(forecast.location()))
+                        .filter(forecast -> at.isBefore(forecast.time().plus(FORECAST_DAY)))
                         .toList()));
     }
+
+    /** For each place and day, the latest forecast issued by {@code at}. Later ones were not known yet. */
+    private List<AirQualityReading> latestIssuedBy(Instant at) {
+        Map<PlaceAndDay, IssuedForecast> latest = new LinkedHashMap<>();
+        for (IssuedForecast candidate : recording.forecasts()) {
+            if (!candidate.issued().isAfter(at)) {
+                AirQualityReading forecast = candidate.forecast();
+                latest.merge(new PlaceAndDay(forecast.location(), forecast.time()), candidate,
+                        (known, other) -> other.issued().isAfter(known.issued()) ? other : known);
+            }
+        }
+        return latest.values().stream().map(IssuedForecast::forecast).toList();
+    }
+
+    private record PlaceAndDay(GeoPoint place, Instant dayStart) {}
 }

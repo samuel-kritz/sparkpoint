@@ -46,6 +46,7 @@ public final class CommandLine {
     private static final String USAGE = """
             usage: evaluate <chain.xml> --rules <rules.xml> --replay <recording folder> --at <time>
                    record --fires <FIRMS file> [--fires <FIRMS file> ...] --air <AirNow folder>
+                          [--forecasts <AirNow forecast folder>]
                           --area <south,west,north,east> --from <time> --to <time> --out <new folder>
                    <time> is in UTC, such as 2024-07-25T19:00:00Z""";
 
