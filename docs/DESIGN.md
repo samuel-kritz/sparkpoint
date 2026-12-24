@@ -1300,8 +1300,8 @@ Decisions:
   and warning, since a recording has no way to say it has gaps.
 - **Only vegetation fires are kept** (Sam's decision, 2026-12-24). The yearly
   files mark volcanoes, other fixed heat sources on land, and offshore ones.
-  Near the sample chain some of those are industrial sites that would disrupt
-  a node all week. Live data has no such mark, so the replay is a little
+  With them, the sample chain's apiary in Seattle would have a heat source
+  within 5 km on six of the recording's nine days. Live data has no such mark, so the replay is a little
   cleaner than a live run.
 - **Detections of the same fire by two satellites are both kept** (PLAN.md
   section 8). The rules use only the nearest, so it changes nothing.
