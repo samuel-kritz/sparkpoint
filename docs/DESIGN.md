@@ -56,10 +56,11 @@ flowchart TD
     server --> core
 
     classDef planned stroke-dasharray: 5 5
-    class client,server,proto planned
+    class client,proto planned
 ```
 
-Dashed modules are planned and do not exist yet. Two rules hold the structure
+Dashed modules are planned and do not exist yet. `sparkpoint-server` so far
+holds only the replay adapters (section 11). Two rules hold the structure
 together:
 
 - **`sparkpoint-core` is pure.** It has no compile-scope dependencies and does
@@ -914,15 +915,11 @@ classDiagram
         MEASURED_AIR_QUALITY
         AIR_QUALITY_FORECASTS
     }
-    class ReplayFireSource {
-        <<planned>>
-    }
+    class ReplayFireSource
     class FirmsFireSource {
         <<planned>>
     }
-    class ReplayAirQualitySource {
-        <<planned>>
-    }
+    class ReplayAirQualitySource
     class AirNowSource {
         <<planned>>
     }
@@ -940,8 +937,9 @@ classDiagram
     AirQualitySource <|.. AirNowSource
 ```
 
-The planned adapters (replay in slice 4, FIRMS in slice 8, AirNow in slice 9)
-are placeholders until their slices name them.
+The replay adapters are in `sparkpoint-server` (section 11). The planned live
+adapters (FIRMS in slice 8, AirNow in slice 9) are placeholders until their
+slices name them.
 
 One evaluation, from sources to statuses:
 
@@ -993,7 +991,7 @@ Decisions:
   observations came from.
 - **A source that mixes up measured readings and forecasts is a bug**, and
   `DataSources` throws `IllegalStateException` rather than guessing. The
-  shared contract tests in slice 4 will hold every adapter to this.
+  shared contract tests (section 11) hold every adapter to this.
 - **Known limit:** the time given to `fetch` and the evaluator's clock are
   separate. They must agree, or the age limits drop what was fetched and a
   fire can vanish rather than show as missing data. The command line
@@ -1002,3 +1000,176 @@ Decisions:
   would change its interface in a slice about sources.
 - **Known limit:** the one-day lookback is fixed. A monitor quiet for more
   than a day is reported as "no air monitor within 50 km".
+
+## 11. Recordings and replay
+
+A **recording** holds the observations for one area and time span, so
+SparkPoint can run without network access or API keys. Package `replay` in
+`sparkpoint-server` reads one from a folder and answers the core source
+interfaces (section 10) from it. Building a recording from the public bulk
+files is the recorder's job (Milestone 3 slice 6). The recording format is
+SparkPoint's own (PLAN.md section 8), so the FIRMS and AirNow formats are
+parsed only in the recorder and the live adapters.
+
+```mermaid
+classDiagram
+    class Recording {
+        <<record>>
+        BoundingBox area
+        Instant from
+        Instant to
+        boolean forecastsRecorded
+        List~FireDetection~ fireDetections
+        List~AirQualityReading~ airQualityReadings
+    }
+    class RecordingReader {
+        +read(Path folder)$ Recording
+    }
+    class InvalidRecordingException {
+        +problems() List~String~
+    }
+    class ReplayFireSource
+    class ReplayAirQualitySource
+    class FireDataSource {
+        <<interface>>
+    }
+    class AirQualitySource {
+        <<interface>>
+    }
+    RecordingReader ..> Recording : reads
+    RecordingReader ..> InvalidRecordingException : throws
+    ReplayFireSource --> Recording
+    ReplayAirQualitySource --> Recording
+    FireDataSource <|.. ReplayFireSource
+    AirQualitySource <|.. ReplayAirQualitySource
+```
+
+### Recording format
+
+A recording is a folder of three files:
+
+```mermaid
+flowchart LR
+    Folder[/recording folder/] --> Manifest[recording.xml<br/>area, span, forecasts recorded?]
+    Folder --> Fires[fire-detections.csv<br/>time, latitude, longitude, confidence]
+    Folder --> Air[air-quality-readings.csv<br/>time, latitude, longitude, aqi, kind]
+```
+
+`recording.xml`, checked against `recording.xsd`:
+
+```xml
+<recording forecasts="recorded">
+    <area south="39.5" west="-122.2" north="40.0" east="-121.5"/>
+    <span from="2024-07-25T00:00:00Z" to="2024-07-26T00:00:00Z"/>
+</recording>
+```
+
+- `area` is the box the recording covers, edges included. `span` is the
+  time it covers, both ends included.
+- `forecasts` is `recorded` or `notRecorded`. A recording made from sources
+  that had no forecasts says `notRecorded`, and a replay answers forecasts
+  unavailable.
+
+`fire-detections.csv`:
+
+```text
+time,latitude,longitude,confidence
+2024-07-25T09:42:00Z,39.85,-121.65,high
+```
+
+`air-quality-readings.csv`, with one reading per monitor per hour (the
+highest AQI across its pollutants, PLAN.md section 8):
+
+```text
+time,latitude,longitude,aqi,kind
+2024-07-25T07:00:00Z,39.75,-121.85,95,forecast
+2024-07-25T19:00:00Z,39.73,-121.84,154,observed
+```
+
+- The header line must be exactly as shown. Values are separated by commas,
+  with no quoting, since none can contain one.
+- `time` is the observation time in UTC, ending in `Z`. For a forecast it
+  is the start of the day it forecasts.
+- `confidence` is `low`, `nominal` or `high`. `kind` is `observed` or
+  `forecast`. `aqi` is a whole number.
+- Every observation is inside the area. Fire detections and measured
+  readings are inside the span too. A forecast may start before the span,
+  because the forecast for the day the span starts in covers its first
+  hours.
+
+`RecordingReader` collects every problem it finds, each with its file and
+line (for example `fire-detections.csv line 4: confidence must be low,
+nominal or high, but was "medium"`), and throws them together as one
+`InvalidRecordingException`. The recording as a whole (observations inside
+the area and span) is checked only once each file reads cleanly.
+
+A small recording made by hand for tests is in
+`sparkpoint-server/src/test/resources/recordings/chico-hand-made/`.
+
+### Answering from a recording
+
+```mermaid
+flowchart TD
+    Ask[source asked for an area and window] --> Forecast{forecasts asked for,<br/>and none recorded?}
+    Forecast -->|yes| U1[Unavailable:<br/>the recording has no air-quality forecasts]
+    Forecast -->|no| Area{area inside the<br/>recording's area?}
+    Area -->|no| U2[Unavailable:<br/>names the area it covers]
+    Area -->|yes| Span{window inside the<br/>recording's span?}
+    Span -->|no| U3[Unavailable:<br/>names the span it covers]
+    Span -->|yes| F[Fetched: the observations of that kind<br/>inside the area and window]
+```
+
+Forecasts are asked for at one time rather than a window, and the window
+checked is that one instant. The forecasts answered are those still current
+then: the day that includes the time, and later days.
+
+### Contract tests
+
+`FireDataSourceContract` and `AirQualitySourceContract` are JUnit
+interfaces with the tests every adapter must pass: what is inside the area
+and window, both ends included; an empty `Fetched` when nothing is there;
+never a forecast when asked for measured readings, or the other way round;
+and `Unavailable` when it cannot answer. An adapter's test class implements
+the interface by saying how to build a source holding given observations,
+and one that cannot answer. The replay sources are the only adapters so far;
+the live FIRMS and AirNow adapters (slices 8 and 9) will implement the same
+interfaces.
+
+Decisions:
+
+- **A request that reaches outside the recording, even partly, is
+  `Unavailable`.** A recording cannot say whether a fire burned just outside
+  it, so answering with the part it has would make a node look clear on
+  missing data. Rejected: answering with what is inside, which is the
+  "empty result" PLAN.md section 8 rules out.
+- **The manifest says whether forecasts were recorded.** An empty forecast
+  list could mean either "none nearby" or "none recorded", and only the
+  second should be missing data. Rejected: reading an empty list as "not
+  recorded", which would be wrong for a recording whose forecasts simply
+  miss the chain.
+- **A recording refuses observations outside its area or span, and
+  forecasts when it says none were recorded.** A recorder bug shows up when
+  the recording is read, not as an odd result later.
+- **The manifest is XML, checked by a schema; the observations are CSV.**
+  XML matches the other SparkPoint files and reuses core's schema checking.
+  CSV keeps tens of thousands of observations compact and easy to look at.
+  Rejected: one XML or JSON file for everything (bulky, and JSON needs a
+  library), and a properties file for the manifest (no schema).
+- **The CSV files are read strictly**, with the exact header and no
+  quoting: they are SparkPoint's own, written by the recorder, so anything
+  else is a bug. No CSV library is needed. Rejected: matching columns by
+  name, which the external FIRMS files need but SparkPoint's own files do
+  not.
+- **Contract tests are interfaces with default test methods**, so each
+  adapter's test class implements one and adds its own tests next to them.
+  Rejected: an abstract base class, which would stop a test class from
+  implementing both contracts.
+- **Known limit:** `DataSources` asks for a day of measured readings, so in
+  the first day of a recording's span measured air quality is unavailable.
+  The recorder (slice 6) can start the span a day before the event.
+- **Known limit:** a recording's observations are held in memory and
+  searched in full for every request. The Park Fire recording is expected
+  to hold tens of thousands of rows, which is fast enough for the command
+  line. An index by time can come later if the server needs one.
+- **Known limit:** when an observation is outside the recording, the
+  problem names the observation but not its line.

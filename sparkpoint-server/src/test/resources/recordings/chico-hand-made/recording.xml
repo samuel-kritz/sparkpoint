@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A small recording made by hand for tests: one day around Chico, California, at the start of the
+  2024 Park Fire. The places and values are invented to sit at round, easy-to-check positions; they
+  are not real detections or readings.
+-->
+<recording forecasts="recorded">
+    <area south="39.5" west="-122.2" north="40.0" east="-121.5"/>
+    <span from="2024-07-25T00:00:00Z" to="2024-07-26T00:00:00Z"/>
+</recording>
