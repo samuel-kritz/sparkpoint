@@ -8,7 +8,7 @@ latitude 36.8 to 48.6 and longitude -123.8 to -119.9. That is all of
 does now, because the chain's bee supplier was in Seattle when it was made.
 
 The span starts a day before the fire, because an evaluation needs the day
-before it: use `--at` times from `2024-07-24T00:00:00Z`.
+before it: use `--at` and `--from` times from `2024-07-24T00:00:00Z`.
 
 It holds 16,569 fire detections, 39,730 air-quality readings and 2,989
 air-quality forecasts. The area reaches Washington, so it has the Oregon fires of that week

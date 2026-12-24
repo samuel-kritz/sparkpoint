@@ -1284,7 +1284,7 @@ Decisions:
   rounded.
 - **Known limit:** a recording file that is not UTF-8 text is reported with
   the folder but not which of its files it is.
-- **Known limit:** the report names the rule, measured value and limit, but
+- **Known limit:** the report names the rule, measured value and threshold, but
   not when or where the observation behind it was made.
 
 ### Timeline
@@ -1338,6 +1338,8 @@ Decisions:
   In the example, the processor and everything after it go from a few hours'
   delay to about three days, but they were already delayed by the same
   neighbour, so only the impact line shows it.
+- **Known limit:** a changed row gives every reason that holds now and does not
+  mark which are new or which ended.
 - **Evaluations are compared, not printed text**, where column widths and the
   times in an explanation of missing data differ from step to step.
 - **A command of its own** (Sam's decision, 2026-12-24). Rejected: more

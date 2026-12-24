@@ -23,7 +23,7 @@ final class AssessmentChange {
     /** What is compared: a reason or missing data without the values that move from step to step. */
     private sealed interface Finding {
 
-        record LevelCrossed(String rule, Status level) implements Finding {}
+        record ThresholdOf(String rule, Status status) implements Finding {}
 
         record Upstream(Route route, UpstreamDelayed.Cause cause) implements Finding {}
 
@@ -45,7 +45,7 @@ final class AssessmentChange {
 
     private static Finding finding(Reason reason) {
         return switch (reason) {
-            case ThresholdCrossed crossed -> new Finding.LevelCrossed(crossed.rule(), crossed.status());
+            case ThresholdCrossed crossed -> new Finding.ThresholdOf(crossed.rule(), crossed.status());
             case UpstreamDelayed delayed -> new Finding.Upstream(delayed.route(), delayed.cause());
         };
     }

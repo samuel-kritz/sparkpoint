@@ -50,7 +50,7 @@ final class EvaluationReport {
 
     /**
      * The chain impact and only the nodes and routes that changed between two evaluations of the same
-     * chain, or nothing if none did. A row whose status is the same in both has no arrow: its reasons or
+     * chain, which list them in the same order, or nothing if none did. A row whose status is the same in both has no arrow: its reasons or
      * missing data changed.
      */
     static List<String> changes(ChainEvaluation before, ChainEvaluation now) {
@@ -59,7 +59,7 @@ final class EvaluationReport {
             NodeStatus node = now.nodes().get(i);
             Assessment earlier = before.nodes().get(i).assessment();
             if (AssessmentChange.between(earlier, node.assessment())) {
-                nodes.add(row(node, change(earlier.status(), node.status())));
+                nodes.add(row(node, statusCell(earlier.status(), node.status())));
             }
         }
         List<List<String>> routes = new ArrayList<>();
@@ -67,7 +67,7 @@ final class EvaluationReport {
             RouteStatus route = now.routes().get(i);
             Assessment earlier = before.routes().get(i).assessment();
             if (AssessmentChange.between(earlier, route.assessment())) {
-                routes.add(row(route, change(earlier.status(), route.status())));
+                routes.add(row(route, statusCell(earlier.status(), route.status())));
             }
         }
         List<String> lines = new ArrayList<>();
@@ -83,7 +83,7 @@ final class EvaluationReport {
         return lines;
     }
 
-    private static String change(Status before, Status now) {
+    private static String statusCell(Status before, Status now) {
         return before == now ? now.name() : before + " -> " + now;
     }
 

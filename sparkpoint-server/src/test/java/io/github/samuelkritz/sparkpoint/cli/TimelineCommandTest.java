@@ -183,8 +183,9 @@ class TimelineCommandTest {
     }
 
     /**
-     * The first demo, end to end: the same command as in the README. When the output is meant to change,
-     * run that command again, write its output over the golden file, and review the difference.
+     * The first demo, end to end: the same command as in the README. The golden file was worked out from
+     * the recording by a separate script, not with SparkPoint. When the output is meant to change, work
+     * out the lines that differ independently too, rather than copying what the command prints.
      */
     @Test
     void tellsTheStoryOfTheParkFireAsInTheGoldenFile() throws IOException {
