@@ -158,7 +158,9 @@ class RecordCommandTest {
                 otherFires + ": has detections from 2024-07-26 to 2024-07-26, which is not all of the time to record",
                 hour + ": no such file");
 
+        // Files cut short after the header.
         Files.writeString(fires, FIRMS.lines().limit(1).toList().getFirst());
+        Files.writeString(hour, AIRNOW_HEADER);
         Files.writeString(otherFires, """
                 latitude,longitude,acq_date,acq_time,confidence,type
                 39.7,-121.8,2024-07-20,0,n,0
@@ -166,9 +168,33 @@ class RecordCommandTest {
                 """);
 
         assertRefused(record(),
-                fires + ": has no detections",
+                fires + ": has a header but no rows",
                 otherFires + ": has detections from 2024-07-20 to 2024-07-24, which is not all of the time to record",
-                hour + ": no such file");
+                hour + ": has a header but no rows");
+    }
+
+    @Test
+    void refusesADayOnWhichNoSatelliteSawAnythingAnywhere() throws IOException {
+        // Both files reach past the span on each side, but only one has the 25th, and neither the 26th.
+        String header = "latitude,longitude,acq_date,acq_time,confidence,type\n";
+        String start = "47.4,-102.9,2024-07-24,734,n,0\n";
+        String end = "47.4,-102.9,2024-07-27,734,n,0\n";
+        Files.writeString(fires, header + start + "47.4,-102.9,2024-07-25,734,n,2\n" + end);
+        Files.writeString(otherFires, header + start + end);
+        for (int hour = 0; hour <= 2; hour++) {
+            Files.writeString(air.resolve("HourlyAQObs_202407260" + hour + ".dat"), AIRNOW_HEADER
+                    + chico("0" + hour + ":00", "\"44\",\"\",\"\",\"\"").replace("07/25/2024", "07/26/2024"));
+        }
+        for (int hour = 22; hour <= 23; hour++) {
+            Files.writeString(air.resolve("HourlyAQObs_20240725" + hour + ".dat"), AIRNOW_HEADER
+                    + chico(hour + ":00", "\"44\",\"\",\"\",\"\""));
+        }
+
+        Result result = CommandRun.of("record", "--fires", fires.toString(), "--fires", otherFires.toString(),
+                "--air", air.toString(), "--area", AREA, "--from", "2024-07-25T22:00:00Z", "--to", "2024-07-26T02:00:00Z",
+                "--out", recording.toString());
+
+        assertRefused(result, "2024-07-26: no FIRMS file has any detections on this day, so the satellites may have been out");
     }
 
     @Test

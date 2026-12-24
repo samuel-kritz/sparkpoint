@@ -13,6 +13,8 @@ import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 /** Reads fire detections from a FIRMS yearly VIIRS file, one file per satellite. */
 final class FirmsFile {
@@ -25,23 +27,19 @@ final class FirmsFile {
     private FirmsFile() {}
 
     /**
-     * The vegetation fires inside the area and span, in the file's order. The file must reach from the
+     * The detections of vegetation fires inside the area and span, in the file's order. The file must reach from the
      * span's first day to its last, or the days it lacks would look free of fire.
+     *
+     * @param daysSeen every day with a detection of any type, anywhere in the file, is added to this
      */
     static List<FireDetection> read(
-            Path file, BoundingBox area, Instant from, Instant to, List<String> problems) {
+            Path file, BoundingBox area, Instant from, Instant to, Set<LocalDate> daysSeen, List<String> problems) {
         List<FireDetection> fires = new ArrayList<>();
-        List<LocalDate> firstAndLast = new ArrayList<>();
+        TreeSet<LocalDate> dates = new TreeSet<>();
         int problemsBefore = problems.size();
         BulkCsv.read(file, COLUMNS, problems, row -> {
             LocalDate date = date(row);
-            if (firstAndLast.isEmpty()) {
-                firstAndLast.addAll(List.of(date, date));
-            } else if (date.isBefore(firstAndLast.getFirst())) {
-                firstAndLast.set(0, date);
-            } else if (date.isAfter(firstAndLast.getLast())) {
-                firstAndLast.set(1, date);
-            }
+            dates.add(date);
             FireDetection fire = new FireDetection(
                     new GeoPoint(row.number("latitude"), row.number("longitude")),
                     date.atTime(time(row)).toInstant(ZoneOffset.UTC),
@@ -56,13 +54,13 @@ final class FirmsFile {
         if (problems.size() > problemsBefore) {
             return List.of();
         }
-        if (firstAndLast.isEmpty()) {
-            problems.add(file + ": has no detections");
-        } else if (firstAndLast.getFirst().isAfter(from.atZone(ZoneOffset.UTC).toLocalDate())
-                || firstAndLast.getLast().isBefore(to.atZone(ZoneOffset.UTC).toLocalDate())) {
-            problems.add(file + ": has detections from " + firstAndLast.getFirst() + " to " + firstAndLast.getLast()
+        // A file without rows is already a problem, so there is at least one date.
+        if (dates.getFirst().isAfter(from.atZone(ZoneOffset.UTC).toLocalDate())
+                || dates.getLast().isBefore(to.atZone(ZoneOffset.UTC).toLocalDate())) {
+            problems.add(file + ": has detections from " + dates.getFirst() + " to " + dates.getLast()
                     + ", which is not all of the time to record");
         }
+        daysSeen.addAll(dates);
         return fires;
     }
 

@@ -19,7 +19,7 @@ public final class RecordingWriter {
     private RecordingWriter() {}
 
     /**
-     * Creates the folder if needed and writes the three files, replacing any already there. The manifest
+     * Creates the folder and writes the three files into it. The manifest
      * is written last, so a folder left half written by a failure has none and cannot be read.
      *
      * @throws UncheckedIOException if the folder or a file cannot be written
@@ -27,7 +27,6 @@ public final class RecordingWriter {
     public static void write(Recording recording, Path folder) {
         try {
             Files.createDirectories(folder);
-            Files.deleteIfExists(folder.resolve(RecordingReader.MANIFEST));
             writeLines(folder.resolve(RecordingReader.FIRE_DETECTIONS), RecordingReader.FIRE_HEADER,
                     recording.fireDetections().stream().map(RecordingWriter::line));
             writeLines(folder.resolve(RecordingReader.AIR_QUALITY_READINGS), RecordingReader.AIR_QUALITY_HEADER,

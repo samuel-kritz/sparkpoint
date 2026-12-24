@@ -43,9 +43,9 @@ final class BulkCsv {
     private BulkCsv() {}
 
     /**
-     * Gives every row to {@code use}. A missing file, one without the columns needed, a line with the wrong number of
-     * values, and a row that {@code use} rejects with an {@link IllegalArgumentException} are added to
-     * {@code problems}, with the file and line.
+     * Gives every row to {@code use}. A missing file, one without rows or the columns needed, a line with
+     * the wrong number of values, and a row that {@code use} rejects with an
+     * {@link IllegalArgumentException} are added to {@code problems}, with the file and line.
      *
      * @throws UncheckedIOException if the file cannot be read
      */
@@ -76,6 +76,9 @@ final class BulkCsv {
                 } catch (IllegalArgumentException bad) {
                     problems.add(file + " line " + number + ": " + bad.getMessage());
                 }
+            }
+            if (number == 1) {
+                problems.add(file + ": has a header but no rows");
             }
         } catch (IOException e) {
             throw new UncheckedIOException(file + ": " + e, e);

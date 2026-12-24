@@ -1172,9 +1172,8 @@ Decisions:
   the first day of a recording's span measured air quality is unavailable.
   The Park Fire recording starts its span a day before the event.
 - **Known limit:** a recording's observations are held in memory and
-  searched in full for every request. The Park Fire recording is expected
-  to hold tens of thousands of rows, which is fast enough for the command
-  line. An index by time can come later if the server needs one.
+  searched in full for every request. The Park Fire recording holds about
+  56,000 rows, which is fast enough for the command line. An index by time can come later if the server needs one.
 - **Known limit:** when an observation is outside the recording, the
   problem names the observation but not its line.
 
@@ -1286,7 +1285,7 @@ What is read:
 | File | Columns used | Kept |
 |---|---|---|
 | FIRMS `viirs-snpp_2024_United_States.csv` and `viirs-jpss1_...` | `latitude`, `longitude`, `acq_date`, `acq_time`, `confidence`, `type` | `type` 0, vegetation fires |
-| AirNow `HourlyAQObs_YYYYMMDDHH.dat` | `Latitude`, `Longitude`, `ValidDate`, `ValidTime`, and the four `_AQI` columns | The highest AQI; lines with none are skipped |
+| AirNow `HourlyAQObs_YYYYMMDDHH.dat` | `Latitude`, `Longitude`, `ValidDate`, `ValidTime`, and the four `_AQI` columns | The highest AQI on each line, one line per monitor; lines with none are skipped |
 
 The checked-in recording and how it was made:
 [samples/recordings/park-fire-2024](https://github.com/samuel-kritz/sparkpoint/tree/main/samples/recordings/park-fire-2024).
@@ -1294,11 +1293,13 @@ The checked-in recording and how it was made:
 Decisions:
 
 - **A gap in the files is refused.** Every hour of the span needs its AirNow
-  file, and a FIRMS file must have detections from the span's first day or
-  earlier to its last day or later. Otherwise a missing hour or the wrong
+  file, with rows in it, and a FIRMS file must have detections from the span's first day or
+  earlier to its last day or later. Every day of the span must also have a
+  detection somewhere in at least one FIRMS file: they cover the whole United
+  States, so a day with none is a satellite outage. Otherwise a missing hour or the wrong
   year's file would make places look clear. Rejected: recording what is there
   and warning, since a recording has no way to say it has gaps.
-- **Only vegetation fires are kept** (Sam's decision, 2026-12-24). The yearly
+- **Only detections of vegetation fires are kept** (Sam's decision, 2026-12-24). The yearly
   files mark volcanoes, other fixed heat sources on land, and offshore ones.
   With them, the sample chain's apiary in Seattle would have a heat source
   within 5 km on six of the recording's nine days. Live data has no such mark, so the replay is a little
@@ -1313,8 +1314,9 @@ Decisions:
   manifest is written last, so a folder left half written cannot be read.
 - **The recorder does not download.** That keeps the network out of the build
   and the tests. The recording's README has the commands.
-- **Known limit:** a satellite outage inside the span cannot be told from a
-  time without fires. Suomi NPP has no detections in the Park Fire area from
-  24 to 28 July 2024; NOAA-20 has some every day.
+- **Known limit:** when one satellite is out and another is not, the recording
+  is made without saying so. Suomi NPP was out from 24 to 28 July 2024 (no
+  detections in the whole United States), so those days of the Park Fire
+  recording rest on NOAA-20 alone.
 - **Known limit:** no forecasts yet (PLAN.md section 5, slice 6b), so the
   forecast rule reports missing data throughout.

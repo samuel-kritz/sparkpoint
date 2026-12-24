@@ -21,7 +21,7 @@ record RecordArguments(List<Path> fires, Path air, BoundingBox area, Instant fro
     /** Reads the words after {@code record}. */
     static RecordArguments parse(List<String> args) throws UsageException {
         Options options = Options.read(args, List.of("--fires", "--air", "--area", "--from", "--to", "--out"));
-        options.requireNoFile();
+        options.requireNoFileOutsideOptions();
         List<Path> fires = new ArrayList<>();
         for (String file : options.all("--fires")) {
             fires.add(Options.pathOf(file));

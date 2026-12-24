@@ -45,14 +45,14 @@ final class Options {
     }
 
     /** The file named by the word that belongs to no option. */
-    Path file(String what) throws UsageException {
+    Path fileOutsideOptions(String what) throws UsageException {
         if (word == null) {
             throw new UsageException(what + " is missing");
         }
         return pathOf(word);
     }
 
-    void requireNoFile() throws UsageException {
+    void requireNoFileOutsideOptions() throws UsageException {
         if (word != null) {
             throw new UsageException("unexpected argument \"" + word + "\"");
         }

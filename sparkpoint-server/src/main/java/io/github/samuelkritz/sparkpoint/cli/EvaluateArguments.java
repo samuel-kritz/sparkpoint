@@ -18,6 +18,6 @@ record EvaluateArguments(Path chain, Path rules, Path replay, Instant at) {
     static EvaluateArguments parse(List<String> args) throws UsageException {
         Options options = Options.read(args, List.of("--rules", "--replay", "--at"));
         return new EvaluateArguments(
-                options.file("the supply-chain file"), options.path("--rules"), options.path("--replay"), options.time("--at"));
+                options.fileOutsideOptions("the supply-chain file"), options.path("--rules"), options.path("--replay"), options.time("--at"));
     }
 }

@@ -11,8 +11,8 @@ before it: use `--at` times from `2024-07-24T00:00:00Z`.
 
 It holds 16,569 fire detections and 39,730 air-quality readings, and no
 forecasts. The area reaches Washington, so it has the Oregon fires of that week
-too. Suomi NPP has no fire detections here from 24 to 28 July, so those days
-rest on NOAA-20 alone.
+too. Suomi NPP was out from 24 to 28 July (it has no detections anywhere in the
+United States), so those days rest on NOAA-20 alone.
 
 ## Where the data comes from
 
