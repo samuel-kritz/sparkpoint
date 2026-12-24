@@ -11,7 +11,8 @@ against configurable rules, and propagates the effects downstream. Every status
 comes with the reasons behind it. SparkPoint does not predict fire spread.
 
 **Status: early development.** The domain model, the rules, and the
-supply-chain and rules file formats exist; nothing is runnable yet. See
+supply-chain and rules file formats exist, and a command line evaluates a chain
+against a recording (see [Running](#running)). There is no live data yet. See
 [samples/almond-chain.xml](samples/almond-chain.xml) for an example chain and
 [samples/rules.xml](samples/rules.xml) for the recommended rule thresholds.
 
@@ -37,6 +38,19 @@ This compiles everything, runs the tests, and writes a coverage report to
 
 In IntelliJ IDEA, open the project folder and it will import the Maven modules
 from `pom.xml`.
+
+### Running
+
+The build also makes `sparkpoint-server/target/sparkpoint.jar`, which needs only
+Java. This evaluates a small made-up chain against a small made-up recording:
+
+```bash
+java -jar sparkpoint-server/target/sparkpoint.jar evaluate sparkpoint-server/src/test/resources/chains/chico-hand-made/chain.xml --rules sparkpoint-server/src/test/resources/chains/chico-hand-made/rules.xml --replay sparkpoint-server/src/test/resources/recordings/chico-hand-made --at 2024-07-26T00:00:00Z
+```
+
+It prints the chain impact, then every node, then every route, each with its
+reasons and missing data. What the output means:
+[DESIGN.md section 12](docs/DESIGN.md#12-command-line).
 
 ### Documentation site
 
