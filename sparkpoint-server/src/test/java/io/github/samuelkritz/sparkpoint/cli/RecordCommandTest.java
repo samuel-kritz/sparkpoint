@@ -10,6 +10,7 @@ import io.github.samuelkritz.sparkpoint.observation.AirQualityReading;
 import io.github.samuelkritz.sparkpoint.observation.AirQualityReading.Kind;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection.Confidence;
+import io.github.samuelkritz.sparkpoint.replay.IssuedForecast;
 import io.github.samuelkritz.sparkpoint.replay.Recording;
 import io.github.samuelkritz.sparkpoint.replay.RecordingReader;
 import java.io.IOException;
@@ -116,7 +117,7 @@ class RecordCommandTest {
         Result result = record();
 
         assertThat(result.err()).isEmpty();
-        assertThat(result.out()).isEqualTo("recorded 5 fire detections and 4 air-quality readings in " + recording + "\n");
+        assertThat(result.out()).isEqualTo("recorded 5 fire detections, 4 air-quality readings and no forecasts in " + recording + "\n");
         assertThat(result.exitCode()).isZero();
         // Picked out of the extracts by hand, in time order. Both satellites saw the fire at 20:02, and both stay.
         assertThat(RecordingReader.read(recording)).isEqualTo(new Recording(
@@ -134,7 +135,149 @@ class RecordCommandTest {
                         reading(39.76168, -121.84047, "19:00", 57),
                         reading(39.708454, -121.617309, "19:00", 31),
                         reading(39.76168, -121.84047, "20:00", 676),
-                        reading(39.76168, -121.84047, "21:00", 80))));
+                        reading(39.76168, -121.84047, "21:00", 80)),
+                List.of()));
+    }
+
+    /** One line of a daily file, for Chico unless changed. */
+    private static String forecastRow(String issued, String valid, String pollutant, String aqi, String category) {
+        return String.join("|", issued, valid, "", "PDT", "1", "F", "Y", "Chico", "CA", "39.7400", "-121.8400", pollutant,
+                aqi, category, "No", "Smoke, \"haze\" and heat.", "Butte County AQMD") + "\r\n";
+    }
+
+    private static String paradise(String chicoRow) {
+        return chicoRow.replace("Chico", "Paradise").replace("39.7400|-121.8400", "39.7596|-121.6219");
+    }
+
+    private Path writeForecastFiles(String the25th, String the26th) throws IOException {
+        Path forecasts = Files.createDirectory(folder.resolve("forecasts"));
+        Files.writeString(forecasts.resolve("reportingarea_20240725.dat"), the25th);
+        Files.writeString(forecasts.resolve("reportingarea_20240726.dat"), the26th);
+        return forecasts;
+    }
+
+    /** Records from 23:00 UTC on the 25th, which is still the 25th in California, to 22:00 UTC on the 26th. */
+    private Result recordWithForecasts(Path forecasts) throws IOException {
+        Files.writeString(fires, FIRMS + "39.7,-121.8,1,1,1,2024-07-26,900,N,VIIRS,n,2,1,1,D,0\n");
+        for (int hour = 0; hour <= 23; hour++) {
+            String day = hour == 23 ? "25" : "26";
+            String two = "%02d".formatted(hour);
+            Files.writeString(air.resolve("HourlyAQObs_202407" + day + two + ".dat"), AIRNOW_HEADER
+                    + chico(two + ":00", "\"44\",\"\",\"\",\"\"").replace("07/25/2024", "07/" + day + "/2024"));
+        }
+        return CommandRun.of("record", "--fires", fires.toString(), "--fires", otherFires.toString(), "--air", air.toString(),
+                "--forecasts", forecasts.toString(), "--area", AREA, "--from", "2024-07-25T23:00:00Z",
+                "--to", "2024-07-26T22:00:00Z", "--out", recording.toString());
+    }
+
+    private static IssuedForecast forecast(double latitude, double longitude, String issued, String dayStart, int aqi) {
+        return new IssuedForecast(Instant.parse(issued), new AirQualityReading(
+                new GeoPoint(latitude, longitude), Instant.parse(dayStart), aqi, Kind.FORECAST));
+    }
+
+    @Test
+    void recordsOneForecastPerForecastAreaDayAndIssueDate() throws IOException {
+        Path forecasts = writeForecastFiles(
+                // Measured, not forecast: yesterday's highest and the current hour.
+                forecastRow("07/25/24", "07/24/24", "PM2.5", "170", "Unhealthy").replace("|F|", "|Y|")
+                        + forecastRow("07/25/24", "07/25/24", "PM2.5", "171", "Unhealthy").replace("|F|", "|O|")
+                        // Its day ended at 07:00 UTC on the 25th, before the span.
+                        + forecastRow("07/24/24", "07/24/24", "PM2.5", "80", "Moderate")
+                        // Issued the day before and still in the file. No number: the lowest of its category, 51.
+                        + forecastRow("07/24/24", "07/25/24", "OZONE", "44", "Good")
+                        + forecastRow("07/24/24", "07/25/24", "PM2.5", "", "Moderate")
+                        + forecastRow("07/25/24", "07/26/24", "OZONE", "120", "Unhealthy for Sensitive Groups")
+                        + forecastRow("07/25/24", "07/26/24", "PM2.5", "", "Unhealthy for Sensitive Groups")
+                        + forecastRow("07/25/24", "07/27/24", "PM2.5", "", "Good")
+                        + forecastRow("07/25/24", "07/28/24", "PM2.5", "", "Unhealthy for Sensitive Groups")
+                        + forecastRow("07/25/24", "07/29/24", "PM2.5", "", "Unhealthy")
+                        // Another time zone, whose day starts an hour earlier.
+                        + paradise(forecastRow("07/25/24", "07/26/24", "PM2.5", "160", "Unhealthy")).replace("PDT", "MDT")
+                        // Outside the area.
+                        + forecastRow("07/25/24", "07/26/24", "PM2.5", "99", "Moderate").replace("39.7400", "39.3275"),
+                // The 25th's forecast, changed after its own day's file was written: the first version stays.
+                forecastRow("07/25/24", "07/26/24", "OZONE", "155", "Unhealthy")
+                        + forecastRow("07/26/24", "07/27/24", "PM2.5", "", "Very Unhealthy")
+                        + forecastRow("07/26/24", "07/28/24", "PM2.5", "", "Hazardous"));
+
+        Result result = recordWithForecasts(forecasts);
+
+        assertThat(result.err()).isEmpty();
+        assertThat(result.out()).endsWith(" air-quality readings and 8 forecasts in " + recording + "\n");
+        assertThat(result.exitCode()).isZero();
+        // Worked out by hand. Issued at 22:00 UTC on the issue date, when AirNow says all are complete; days
+        // start at midnight in California, 07:00 UTC in summer. The AQI levels are EPA's.
+        Recording made = RecordingReader.read(recording);
+        assertThat(made.forecastsRecorded()).isTrue();
+        String the25th = "2024-07-25T22:00:00Z";
+        String the26th = "2024-07-26T22:00:00Z";
+        assertThat(made.forecasts()).containsExactly(
+                forecast(39.74, -121.84, "2024-07-24T22:00:00Z", "2024-07-25T07:00:00Z", 51),
+                forecast(39.7596, -121.6219, the25th, "2024-07-26T06:00:00Z", 160),
+                forecast(39.74, -121.84, the25th, "2024-07-26T07:00:00Z", 120),
+                forecast(39.74, -121.84, the25th, "2024-07-27T07:00:00Z", 0),
+                forecast(39.74, -121.84, the25th, "2024-07-28T07:00:00Z", 101),
+                forecast(39.74, -121.84, the25th, "2024-07-29T07:00:00Z", 151),
+                forecast(39.74, -121.84, the26th, "2024-07-27T07:00:00Z", 201),
+                forecast(39.74, -121.84, the26th, "2024-07-28T07:00:00Z", 301));
+    }
+
+    @Test
+    void leavesOutForecastsIssuedAfterTheSpan() throws IOException {
+        Path forecasts = Files.createDirectory(folder.resolve("forecasts"));
+        Files.writeString(forecasts.resolve("reportingarea_20240725.dat"),
+                forecastRow("07/24/24", "07/25/24", "PM2.5", "60", "Moderate")
+                        + forecastRow("07/25/24", "07/25/24", "PM2.5", "70", "Moderate"));
+
+        // The span ends at 21:00 on the 25th, an hour before that day's forecasts are complete.
+        Result result = CommandRun.of("record", "--fires", fires.toString(), "--fires", otherFires.toString(),
+                "--air", air.toString(), "--forecasts", forecasts.toString(), "--area", AREA, "--from", FROM, "--to", TO,
+                "--out", recording.toString());
+
+        assertThat(result.err()).isEmpty();
+        assertThat(RecordingReader.read(recording).forecasts()).containsExactly(
+                forecast(39.74, -121.84, "2024-07-24T22:00:00Z", "2024-07-25T07:00:00Z", 60));
+    }
+
+    @Test
+    void refusesADailyFileThatIsMissingOrWithoutThatDaysForecasts() throws IOException {
+        String onlyMeasured = forecastRow("07/26/24", "07/26/24", "PM2.5", "80", "Moderate").replace("|F|", "|O|");
+        Path forecasts = writeForecastFiles(forecastRow("07/24/24", "07/25/24", "PM2.5", "80", "Moderate"), onlyMeasured);
+
+        assertRefused(recordWithForecasts(forecasts),
+                forecasts.resolve("reportingarea_20240725.dat")
+                        + ": its latest forecast was issued on 2024-07-24, not on the day in the file's name",
+                forecasts.resolve("reportingarea_20240726.dat") + ": has no forecasts");
+
+        Files.delete(forecasts.resolve("reportingarea_20240725.dat"));
+
+        assertRefused(recordWithForecasts(forecasts),
+                forecasts.resolve("reportingarea_20240725.dat") + ": no such file",
+                forecasts.resolve("reportingarea_20240726.dat") + ": has no forecasts");
+    }
+
+    @Test
+    void listsEveryBadForecastLine() throws IOException {
+        String good = forecastRow("07/25/24", "07/26/24", "PM2.5", "80", "Moderate");
+        Path forecasts = writeForecastFiles(
+                good + "a|b\n"
+                        + good.replace("07/25/24", "2024-07-25")
+                        + good.replace("07/26/24", "02/30/24")
+                        + good.replace("39.7400", "north")
+                        + good.replace("PDT", "")
+                        + good.replace("|80|", "|high|")
+                        + good.replace("|80|Moderate|", "||Hazy|"),
+                good.replace("07/25/24", "07/26/24"));
+
+        String line = forecasts.resolve("reportingarea_20240725.dat") + " line ";
+        assertRefused(recordWithForecasts(forecasts),
+                line + "2: expected 17 values separated by |, but found 2",
+                line + "3: the issue date must be a date such as 07/25/24, but was \"2024-07-25\"",
+                line + "4: the valid date must be a date such as 07/25/24, but was \"02/30/24\"",
+                line + "5: the latitude must be a number, but was \"north\"",
+                line + "6: the time zone must be one AirNow uses in the United States, such as PDT, but was \"\"",
+                line + "7: the AQI must be a whole number, but was \"high\"",
+                line + "8: the AQI category must be one of EPA's six, such as Moderate, but was \"Hazy\"");
     }
 
     private void assertRefused(Result result, String... problems) {

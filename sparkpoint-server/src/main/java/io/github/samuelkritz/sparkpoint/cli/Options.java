@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The words after a command: options with a value, such as {@code --at <time>}, in any order, and at
@@ -72,6 +73,10 @@ final class Options {
             throw new UsageException(option + " is missing");
         }
         return values.get(option);
+    }
+
+    Optional<Path> pathIfGiven(String option) throws UsageException {
+        return values.containsKey(option) ? Optional.of(path(option)) : Optional.empty();
     }
 
     Path path(String option) throws UsageException {

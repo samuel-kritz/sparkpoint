@@ -1025,6 +1025,12 @@ classDiagram
         boolean forecastsRecorded
         List~FireDetection~ fireDetections
         List~AirQualityReading~ airQualityReadings
+        List~IssuedForecast~ forecasts
+    }
+    class IssuedForecast {
+        <<record>>
+        Instant issued
+        AirQualityReading forecast
     }
     class RecordingReader {
         +read(Path folder)$ Recording
@@ -1040,6 +1046,7 @@ classDiagram
     class AirQualitySource {
         <<interface>>
     }
+    Recording *-- IssuedForecast
     RecordingReader ..> Recording : reads
     RecordingReader ..> InvalidRecordingException : throws
     ReplayFireSource --> Recording
@@ -1050,13 +1057,14 @@ classDiagram
 
 ### Recording format
 
-A recording is a folder of three files:
+A recording is a folder of three files, or four with forecasts:
 
 ```mermaid
 flowchart LR
     Folder[/recording folder/] --> Manifest[recording.xml<br/>area, span, forecasts recorded?]
     Folder --> Fires[fire-detections.csv<br/>time, latitude, longitude, confidence]
     Folder --> Air[air-quality-readings.csv<br/>time, latitude, longitude, aqi, kind]
+    Folder --> Forecasts[air-quality-forecasts.csv<br/>only if forecasts were recorded<br/>issued, time, latitude, longitude, aqi]
 ```
 
 `recording.xml`, checked against `recording.xsd`:
@@ -1070,9 +1078,9 @@ flowchart LR
 
 - `area` is the box the recording covers, edges included. `span` is the
   time it covers, both ends included.
-- `forecasts` is `recorded` or `notRecorded`. A recording made from sources
-  that had no forecasts says `notRecorded`, and a replay answers forecasts
-  unavailable.
+- `forecasts` is `recorded` or `notRecorded`. A recording made
+  without them says `notRecorded` and has no forecast file, and a replay
+  answers forecasts unavailable.
 
 `fire-detections.csv`:
 
@@ -1086,20 +1094,28 @@ highest AQI across its pollutants, PLAN.md section 8):
 
 ```text
 time,latitude,longitude,aqi,kind
-2024-07-25T07:00:00Z,39.75,-121.85,95,forecast
 2024-07-25T19:00:00Z,39.73,-121.84,154,observed
+```
+
+`air-quality-forecasts.csv`, with one forecast per forecast area, day and issue
+time:
+
+```text
+issued,time,latitude,longitude,aqi
+2024-07-24T22:00:00Z,2024-07-25T07:00:00Z,39.75,-121.85,95
 ```
 
 - The header line must be exactly as shown. Values are separated by commas,
   with no quoting, since none can contain one.
 - `time` is the observation time in UTC, ending in `Z`. For a forecast it
-  is the start of the day it forecasts.
-- `confidence` is `low`, `nominal` or `high`. `kind` is `observed` or
-  `forecast`. `aqi` is a whole number.
+  is the start of the day it forecasts, and `issued` is its issue time.
+- `confidence` is `low`, `nominal` or `high`. `kind` is always
+  `observed`. `aqi` is a whole number.
 - Every observation is inside the area. Fire detections and measured
   readings are inside the span too. A forecast may start before the span,
   because the forecast for the day the span starts in covers its first
-  hours.
+  hours. Two forecasts for the same place and day cannot have the same
+  issue time.
 
 `RecordingReader` collects every problem it finds, each with its file and
 line (for example `fire-detections.csv line 4: confidence must be low,
@@ -1125,7 +1141,9 @@ flowchart TD
 
 Forecasts are asked for at one time rather than a window, and the window
 checked is that one instant. The forecasts answered are those still current
-then: the day that includes the time, and later days.
+then: the day that includes the time, and later days. For each place and day,
+only the latest forecast issued by that time is answered, so a replay never
+shows a forecast before it was issued.
 
 ### Contract tests
 
@@ -1154,6 +1172,14 @@ Decisions:
 - **A recording refuses observations outside its area or span, and
   forecasts when it says none were recorded.** A recorder bug shows up when
   the recording is read, not as an odd result later.
+- **Forecasts have a file of their own, and only a recorded forecast has an
+  issue time.** A replay is the only thing that needs it: a live source
+  answers with what it has now. So `IssuedForecast` is in `replay`, and core
+  does not change. Rejected: an issue time on core's `AirQualityReading`, which
+  measured readings would leave empty, and another column in
+  `air-quality-readings.csv`, which would be empty on almost every row. The
+  `kind` column there now says nothing; it stays so that existing recordings
+  still read.
 - **The manifest is XML, checked by a schema; the observations are CSV.**
   XML matches the other SparkPoint files and reuses core's schema checking.
   CSV keeps tens of thousands of observations compact and easy to look at.
@@ -1266,13 +1292,15 @@ already be on disk.
 
 ```text
 java -jar sparkpoint.jar record --fires <FIRMS file> [--fires <FIRMS file> ...] --air <AirNow folder>
-    --area <south,west,north,east> --from <time> --to <time> --out <new folder>
+    [--forecasts <AirNow forecast folder>] --area <south,west,north,east> --from <time> --to <time> --out <new folder>
 ```
 
 ```mermaid
 flowchart LR
     Firms[/FIRMS yearly files<br/>one per satellite/] --> FF[FirmsFile<br/>vegetation fires]
     Air[/AirNow hourly files<br/>one per hour/] --> AF[AirNowHourlyFiles<br/>highest AQI per monitor and hour]
+    Fore[/AirNow daily files<br/>one per day/] -.->|optional| FO[AirNowForecastFiles<br/>highest AQI per area, day and issue date]
+    FO --> Keep
     FF --> Keep[Recorder<br/>area and span, in time order]
     AF --> Keep
     Keep -->|any problem| Stop[every problem listed,<br/>nothing written]
@@ -1286,6 +1314,7 @@ What is read:
 |---|---|---|
 | FIRMS `viirs-snpp_2024_United_States.csv` and `viirs-jpss1_...` | `latitude`, `longitude`, `acq_date`, `acq_time`, `confidence`, `type` | `type` 0, vegetation fires |
 | AirNow `HourlyAQObs_YYYYMMDDHH.dat` | `Latitude`, `Longitude`, `ValidDate`, `ValidTime`, and the four `_AQI` columns | The highest AQI on each line, one line per monitor; lines with none are skipped |
+| AirNow `reportingarea.dat`, renamed to `reportingarea_YYYYMMDD.dat` | By position, as it has no header: issue date, valid date, time zone, data type, latitude, longitude, AQI, category | Data type `F`, forecasts: the highest AQI per area, day and issue date |
 
 The checked-in recording and how it was made:
 [samples/recordings/park-fire-2024](https://github.com/samuel-kritz/sparkpoint/tree/main/samples/recordings/park-fire-2024).
@@ -1304,6 +1333,30 @@ Decisions:
   With them, the sample chain's apiary in Seattle would have a heat source
   within 5 km on six of the recording's nine days. Live data has no such mark, so the replay is a little
   cleaner than a live run.
+- **A daily forecast file is refused as an hourly one is**: when it is missing,
+  has no forecasts, or its latest forecast was not issued on its day. Without
+  `--forecasts` the recording says it has none. Rejected: requiring the option,
+  since a recording without forecasts is still useful.
+- **A forecast counts as issued at 22:00 UTC on its issue date** (Sam's decision,
+  2026-12-24). AirNow gives only the date; its
+  [fact sheet](https://docs.airnowapi.org/docs/ReportingAreaFactSheet.pdf) says
+  agencies usually submit in the late morning to early afternoon, and that all
+  forecasts are complete by 22:00 GMT. Rejected: the start of the date, which
+  shows forecasts hours early, and the end of it, which shows them up to a
+  day late, after some of the days they forecast.
+- **A forecast with only a category gets the category's lowest AQI** (Sam's
+  decision, 2026-12-24). All of Chico's are like that. It never overstates.
+  Rejected: leaving them out, which would have Chico judged by Yuba City's
+  forecast, 68 km away, without saying so. A report shows the number
+  as if AirNow had given it.
+- **The first version of a forecast is kept.** A forecast stays in later days'
+  files, and nationwide some change there under the same issue date. Such a
+  change was made after the forecast's own day, so using it would show it early.
+- **Known limit:** each daily file is AirNow's last of that day, written at
+  about 05:00 UTC the next day. A forecast revised between 22:00 UTC and then
+  is shown up to seven hours early.
+- **Known limit:** a forecast that first appears in a later day's file still
+  counts from its issue date. None in the Park Fire recording does.
 - **Detections of the same fire by two satellites are both kept** (PLAN.md
   section 8). The rules use only the nearest, so it changes nothing.
 - **Columns are found by name**, because FIRMS files differ between products
@@ -1318,5 +1371,3 @@ Decisions:
   is made without saying so. Suomi NPP was out from 24 to 28 July 2024 (no
   detections in the whole United States), so those days of the Park Fire
   recording rest on NOAA-20 alone.
-- **Known limit:** no forecasts yet (PLAN.md section 5, slice 6b), so the
-  forecast rule reports missing data throughout.

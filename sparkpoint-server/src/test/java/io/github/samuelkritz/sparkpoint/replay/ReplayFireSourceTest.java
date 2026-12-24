@@ -14,14 +14,14 @@ class ReplayFireSourceTest implements FireDataSourceContract {
 
     @Override
     public FireDataSource sourceHolding(List<FireDetection> detections) {
-        return new ReplayFireSource(new Recording(COVERED_AREA, COVERED_FROM, COVERED_TO, true, detections, List.of()));
+        return new ReplayFireSource(new Recording(COVERED_AREA, COVERED_FROM, COVERED_TO, true, detections, List.of(), List.of()));
     }
 
     @Override
     public FireDataSource sourceThatCannotAnswer() {
         // A recording of somewhere else entirely.
         BoundingBox elsewhere = new BoundingBox(34.0, -119.0, 35.0, -118.0);
-        return new ReplayFireSource(new Recording(elsewhere, COVERED_FROM, COVERED_TO, true, List.of(), List.of()));
+        return new ReplayFireSource(new Recording(elsewhere, COVERED_FROM, COVERED_TO, true, List.of(), List.of(), List.of()));
     }
 
     private final FireDataSource source = sourceHolding(List.of());

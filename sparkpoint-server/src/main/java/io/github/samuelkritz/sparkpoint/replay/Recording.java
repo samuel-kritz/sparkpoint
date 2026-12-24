@@ -3,12 +3,15 @@ package io.github.samuelkritz.sparkpoint.replay;
 import io.github.samuelkritz.sparkpoint.geo.BoundingBox;
 import io.github.samuelkritz.sparkpoint.geo.GeoPoint;
 import io.github.samuelkritz.sparkpoint.observation.AirQualityReading;
+import io.github.samuelkritz.sparkpoint.observation.AirQualityReading.Kind;
 import io.github.samuelkritz.sparkpoint.observation.FireDetection;
 import io.github.samuelkritz.sparkpoint.observation.Observation;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Stored observations for one area and time span, so the system can run without network access or
@@ -22,8 +25,9 @@ import java.util.Optional;
  *                           forecasts unavailable, so the forecast rule reports missing data instead
  *                           of finding no forecast nearby
  * @param fireDetections     every fire detection recorded, all inside the area and span
- * @param airQualityReadings every air-quality reading recorded, measured and forecast, all inside the
- *                           area; measured ones also inside the span
+ * @param airQualityReadings every measured air-quality reading recorded, all inside the area and span
+ * @param forecasts          every air-quality forecast recorded, all inside the area. The same day may
+ *                           be forecast several times, each with its own issue time
  */
 public record Recording(
         BoundingBox area,
@@ -31,11 +35,12 @@ public record Recording(
         Instant to,
         boolean forecastsRecorded,
         List<FireDetection> fireDetections,
-        List<AirQualityReading> airQualityReadings) {
+        List<AirQualityReading> airQualityReadings,
+        List<IssuedForecast> forecasts) {
 
     /**
      * @throws IllegalArgumentException if the span ends before it starts, or an observation is outside
-     *     the area or span
+     *     the area or span, or a list holds something that does not belong in it
      */
     public Recording {
         Objects.requireNonNull(area, "area");
@@ -43,6 +48,7 @@ public record Recording(
         Objects.requireNonNull(to, "to");
         fireDetections = List.copyOf(Objects.requireNonNull(fireDetections, "fireDetections"));
         airQualityReadings = List.copyOf(Objects.requireNonNull(airQualityReadings, "airQualityReadings"));
+        forecasts = List.copyOf(Objects.requireNonNull(forecasts, "forecasts"));
         if (to.isBefore(from)) {
             throw new IllegalArgumentException(
                     "a recording's span cannot end (" + to + ") before it starts (" + from + ")");
@@ -53,15 +59,23 @@ public record Recording(
         }
         for (AirQualityReading reading : airQualityReadings) {
             requireInsideArea(area, "air-quality reading", reading);
-            switch (reading.kind()) {
-                case OBSERVED -> requireInsideSpan(from, to, "air-quality reading", reading);
-                // A forecast's time is the start of its day, which may come before the span it covers.
-                case FORECAST -> {
-                    if (!forecastsRecorded) {
-                        throw new IllegalArgumentException(
-                                "the recording says no forecasts were recorded, but it holds " + reading);
-                    }
-                }
+            requireInsideSpan(from, to, "air-quality reading", reading);
+            if (reading.kind() != Kind.OBSERVED) {
+                throw new IllegalArgumentException("a forecast needs an issue time, but " + reading + " has none");
+            }
+        }
+        // A forecast's time is the start of its day, and it may have been issued days earlier, so
+        // neither has to be inside the span.
+        Set<List<Object>> known = new HashSet<>();
+        for (IssuedForecast issued : forecasts) {
+            requireInsideArea(area, "air-quality forecast", issued.forecast());
+            if (!forecastsRecorded) {
+                throw new IllegalArgumentException(
+                        "the recording says no forecasts were recorded, but it holds " + issued.forecast());
+            }
+            if (!known.add(List.of(issued.issued(), issued.forecast().location(), issued.forecast().time()))) {
+                throw new IllegalArgumentException(
+                        "two forecasts for the same place and day were issued at the same time: " + issued);
             }
         }
     }

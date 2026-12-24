@@ -24,10 +24,12 @@ final class RecordCommand {
         }
         try {
             Recording recording = Recorder.record(
-                    arguments.fires(), arguments.air(), arguments.area(), arguments.from(), arguments.to());
+                    arguments.fires(), arguments.air(), arguments.forecasts(), arguments.area(), arguments.from(),
+                    arguments.to());
             RecordingWriter.write(recording, arguments.out());
-            out.println("recorded " + recording.fireDetections().size() + " fire detections and "
-                    + recording.airQualityReadings().size() + " air-quality readings in " + arguments.out());
+            out.println("recorded " + recording.fireDetections().size() + " fire detections, "
+                    + recording.airQualityReadings().size() + " air-quality readings and "
+                    + (recording.forecastsRecorded() ? recording.forecasts().size() : "no") + " forecasts in " + arguments.out());
             return true;
         } catch (InvalidBulkFilesException invalid) {
             invalid.problems().forEach(err::println);
