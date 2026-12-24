@@ -1356,7 +1356,12 @@ Decisions:
   about 05:00 UTC the next day. A forecast revised between 22:00 UTC and then
   is shown up to seven hours early.
 - **Known limit:** a forecast that first appears in a later day's file still
-  counts from its issue date. None in the Park Fire recording does.
+  counts from its issue date. In the Park Fire recording, none issued from
+  23 July on does; for those issued on 22 July, before the first file, it
+  cannot be told.
+- **Known limit:** the file for the span's last UTC day is required even when
+  the span ends before 22:00, when its own forecasts are left out. The Park Fire
+  recording needs the 1 August file but takes nothing from it.
 - **Detections of the same fire by two satellites are both kept** (PLAN.md
   section 8). The rules use only the nearest, so it changes nothing.
 - **Columns are found by name** where a file has a header, because FIRMS files differ between products
