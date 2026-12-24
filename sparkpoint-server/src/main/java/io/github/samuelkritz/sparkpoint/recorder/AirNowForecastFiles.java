@@ -37,7 +37,7 @@ final class AirNowForecastFiles {
      * AirNow gives the date a forecast was issued, not the time. Its fact sheet says all forecasts are
      * complete by 22:00 UTC.
      */
-    private static final LocalTime COMPLETE = LocalTime.of(22, 0);
+    private static final LocalTime ISSUE_TIME = LocalTime.of(22, 0);
     private static final Duration FORECAST_DAY = Duration.ofDays(1);
 
     private static final int VALUES = 17;
@@ -50,9 +50,8 @@ final class AirNowForecastFiles {
     private static final int AQI = 12;
     private static final int CATEGORY = 13;
 
-    private record AreaAndDay(GeoPoint area, Instant dayStart) {}
-
-    private record IssuedAreaAndDay(Instant issued, AreaAndDay areaAndDay) {}
+    /** What the pollutants of one forecast share. */
+    private record ForecastKey(Instant issued, GeoPoint place, Instant dayStart) {}
 
     private AirNowForecastFiles() {}
 
@@ -63,7 +62,7 @@ final class AirNowForecastFiles {
      * have its file.
      */
     static List<IssuedForecast> read(Path folder, BoundingBox area, Instant from, Instant to, List<String> problems) {
-        Map<IssuedAreaAndDay, Integer> highest = new LinkedHashMap<>();
+        Map<ForecastKey, Integer> highest = new LinkedHashMap<>();
         LocalDate last = to.atZone(ZoneOffset.UTC).toLocalDate();
         for (LocalDate day = from.atZone(ZoneOffset.UTC).toLocalDate(); !day.isAfter(last); day = day.plusDays(1)) {
             // A forecast stays in the files of later days. If it was changed there without a new issue
@@ -72,17 +71,16 @@ final class AirNowForecastFiles {
         }
         List<IssuedForecast> forecasts = new ArrayList<>();
         highest.forEach((key, aqi) -> {
-            Instant dayStart = key.areaAndDay.dayStart;
-            if (!key.issued.isAfter(to) && dayStart.plus(FORECAST_DAY).isAfter(from)) {
+            if (!key.issued.isAfter(to) && key.dayStart.plus(FORECAST_DAY).isAfter(from)) {
                 forecasts.add(new IssuedForecast(
-                        key.issued, new AirQualityReading(key.areaAndDay.area, dayStart, aqi, Kind.FORECAST)));
+                        key.issued, new AirQualityReading(key.place, key.dayStart, aqi, Kind.FORECAST)));
             }
         });
         forecasts.sort(Comparator.comparing(IssuedForecast::issued).thenComparing(issued -> issued.forecast().time()));
         return forecasts;
     }
 
-    private static Map<IssuedAreaAndDay, Integer> readDay(
+    private static Map<ForecastKey, Integer> readDay(
             Path file, LocalDate day, BoundingBox area, List<String> problems) {
         if (!Files.isRegularFile(file)) {
             problems.add(file + ": no such file");
@@ -94,7 +92,7 @@ final class AirNowForecastFiles {
         } catch (IOException e) {
             throw new UncheckedIOException(file + ": " + e, e);
         }
-        Map<IssuedAreaAndDay, Integer> highest = new LinkedHashMap<>();
+        Map<ForecastKey, Integer> highest = new LinkedHashMap<>();
         LocalDate latest = null;
         int problemsBefore = problems.size();
         for (int index = 0; index < lines.size(); index++) {
@@ -116,8 +114,7 @@ final class AirNowForecastFiles {
                 if (area.contains(place)) {
                     Instant dayStart = date("valid", values[VALID_DATE]).atStartOfDay().toInstant(offset(values[TIME_ZONE]));
                     highest.merge(
-                            new IssuedAreaAndDay(
-                                    issued.atTime(COMPLETE).toInstant(ZoneOffset.UTC), new AreaAndDay(place, dayStart)),
+                            new ForecastKey(issued.atTime(ISSUE_TIME).toInstant(ZoneOffset.UTC), place, dayStart),
                             aqi(values),
                             Math::max);
                 }
@@ -169,11 +166,16 @@ final class AirNowForecastFiles {
     /** The AQI, or the lowest of its category when the agency forecast only a category. */
     private static int aqi(String[] values) {
         if (!values[AQI].isEmpty()) {
+            int aqi;
             try {
-                return Integer.parseInt(values[AQI]);
+                aqi = Integer.parseInt(values[AQI]);
             } catch (NumberFormatException notAWholeNumber) {
                 throw new IllegalArgumentException("the AQI must be a whole number, but was \"" + values[AQI] + "\"");
             }
+            if (aqi < 0) {
+                throw new IllegalArgumentException("an AQI cannot be negative, but was " + aqi);
+            }
+            return aqi;
         }
         return switch (values[CATEGORY]) {
             case "Good" -> 0;

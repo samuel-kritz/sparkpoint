@@ -66,19 +66,22 @@ public record Recording(
         }
         // A forecast's time is the start of its day, and it may have been issued days earlier, so
         // neither has to be inside the span.
-        Set<List<Object>> known = new HashSet<>();
+        Set<IssuedPlaceAndDay> known = new HashSet<>();
         for (IssuedForecast issued : forecasts) {
             requireInsideArea(area, "air-quality forecast", issued.forecast());
             if (!forecastsRecorded) {
                 throw new IllegalArgumentException(
                         "the recording says no forecasts were recorded, but it holds " + issued.forecast());
             }
-            if (!known.add(List.of(issued.issued(), issued.forecast().location(), issued.forecast().time()))) {
+            if (!known.add(new IssuedPlaceAndDay(
+                    issued.issued(), issued.forecast().location(), issued.forecast().time()))) {
                 throw new IllegalArgumentException(
                         "two forecasts for the same place and day were issued at the same time: " + issued);
             }
         }
     }
+
+    private record IssuedPlaceAndDay(Instant issued, GeoPoint place, Instant dayStart) {}
 
     private static void requireInsideArea(BoundingBox area, String what, Observation observation) {
         if (!area.contains(observation.location())) {

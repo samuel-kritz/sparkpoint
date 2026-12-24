@@ -25,11 +25,11 @@ public final class Recorder {
     /**
      * Without a forecast folder, the recording says no forecasts were recorded.
      *
-     * @param firmsFiles   FIRMS yearly VIIRS files, one per satellite. A fire seen by two satellites is
-     *                     recorded twice
-     * @param airNowFolder a folder with an AirNow {@code HourlyAQObs} file for every hour of the span
+     * @param firmsFiles     FIRMS yearly VIIRS files, one per satellite. A fire seen by two satellites is
+     *                       recorded twice
+     * @param airNowFolder   a folder with an AirNow {@code HourlyAQObs} file for every hour of the span
      * @param forecastFolder a folder with an AirNow daily file, {@code reportingarea_YYYYMMDD.dat}, for every
-     *                     UTC day of the span
+     *                       UTC day of the span
      * @throws InvalidBulkFilesException if a file is missing or not in the format, or does not cover the span
      * @throws UncheckedIOException if a file cannot be read
      */

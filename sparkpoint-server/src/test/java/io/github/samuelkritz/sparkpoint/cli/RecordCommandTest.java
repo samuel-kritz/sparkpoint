@@ -266,7 +266,8 @@ class RecordCommandTest {
                         + good.replace("39.7400", "north")
                         + good.replace("PDT", "")
                         + good.replace("|80|", "|high|")
-                        + good.replace("|80|Moderate|", "||Hazy|"),
+                        + good.replace("|80|Moderate|", "||Hazy|")
+                        + good.replace("07/26/24", "07/27/24").replace("|80|", "|-1|"),
                 good.replace("07/25/24", "07/26/24"));
 
         String line = forecasts.resolve("reportingarea_20240725.dat") + " line ";
@@ -277,7 +278,8 @@ class RecordCommandTest {
                 line + "5: the latitude must be a number, but was \"north\"",
                 line + "6: the time zone must be one AirNow uses in the United States, such as PDT, but was \"\"",
                 line + "7: the AQI must be a whole number, but was \"high\"",
-                line + "8: the AQI category must be one of EPA's six, such as Moderate, but was \"Hazy\"");
+                line + "8: the AQI category must be one of EPA's six, such as Moderate, but was \"Hazy\"",
+                line + "9: an AQI cannot be negative, but was -1");
     }
 
     private void assertRefused(Result result, String... problems) {

@@ -1178,8 +1178,8 @@ Decisions:
   does not change. Rejected: an issue time on core's `AirQualityReading`, which
   measured readings would leave empty, and another column in
   `air-quality-readings.csv`, which would be empty on almost every row. The
-  `kind` column there now says nothing; it stays so that existing recordings
-  still read.
+  `kind` column there now says nothing; it stays so that recordings
+  without forecasts still read. One with forecasts in the old format is refused.
 - **The manifest is XML, checked by a schema; the observations are CSV.**
   XML matches the other SparkPoint files and reuses core's schema checking.
   CSV keeps tens of thousands of observations compact and easy to look at.
@@ -1199,7 +1199,7 @@ Decisions:
   The Park Fire recording starts its span a day before the event.
 - **Known limit:** a recording's observations are held in memory and
   searched in full for every request. The Park Fire recording holds about
-  56,000 rows, which is fast enough for the command line. An index by time can come later if the server needs one.
+  59,000 rows, which is fast enough for the command line. An index by time can come later if the server needs one.
 - **Known limit:** when an observation is outside the recording, the
   problem names the observation but not its line.
 
@@ -1359,7 +1359,7 @@ Decisions:
   counts from its issue date. None in the Park Fire recording does.
 - **Detections of the same fire by two satellites are both kept** (PLAN.md
   section 8). The rules use only the nearest, so it changes nothing.
-- **Columns are found by name**, because FIRMS files differ between products
+- **Columns are found by name** where a file has a header, because FIRMS files differ between products
   and over time. Confidence may be `l`, `n`, `h` or spelled out, and
   `acq_time` may lack its leading zeros.
 - **Every bad line is reported, and then nothing is written.** The recording
