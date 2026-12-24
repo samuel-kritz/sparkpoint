@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A small invented chain that fits inside the hand-made recording recordings/chico-hand-made with
+  room for the 10 km reach of rules.xml. The places sit due south or north of its observations where
+  possible, so distances can be checked by hand (one degree of latitude is 111.195 km).
+-->
+<supplyChain>
+    <nodes>
+        <node id="bees" name="Paradise Apiary" type="supplier" latitude="39.70" longitude="-121.65"/>
+        <node id="hives" name="Chico Hive Rental" type="supplier" latitude="39.77" longitude="-121.84"/>
+        <node id="orchard" name="Foothill Orchard" type="farm" latitude="39.82" longitude="-121.65"/>
+        <node id="huller" name="Chico Huller" type="processor" latitude="39.73" longitude="-121.84"/>
+        <node id="store" name="Valley Cold Store" type="warehouse" latitude="39.60" longitude="-122.00"/>
+    </nodes>
+    <routes>
+        <route from="bees" to="orchard" transitHours="11" delayHours="72"/>
+        <route from="hives" to="huller" transitHours="1"/>
+        <route from="orchard" to="huller" transitHours="0.75"/>
+        <route from="huller" to="store" transitHours="2"/>
+    </routes>
+</supplyChain>

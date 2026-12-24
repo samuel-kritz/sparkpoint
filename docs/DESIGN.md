@@ -60,7 +60,8 @@ flowchart TD
 ```
 
 Dashed modules are planned and do not exist yet. `sparkpoint-server` so far
-holds only the replay adapters (section 11). Two rules hold the structure
+holds only the replay adapters (section 11) and the command line (section 12).
+Two rules hold the structure
 together:
 
 - **`sparkpoint-core` is pure.** It has no compile-scope dependencies and does
@@ -82,7 +83,9 @@ together:
 
 Maven multi-module, run through the Maven Wrapper (`./mvnw verify`). The parent
 POM pins every dependency and plugin version, requires Java 21 or newer, and
-produces a JaCoCo coverage report per module. `sparkpoint-core` additionally
+produces a JaCoCo coverage report per module. The server module also builds
+`target/sparkpoint.jar`, one runnable jar with every module it needs, using the
+Maven Shade plugin. `sparkpoint-core` additionally
 fails the build below 90% line or 85% branch coverage. GitHub Actions runs the
 same command on every pull request.
 
@@ -945,7 +948,7 @@ One evaluation, from sources to statuses:
 
 ```mermaid
 sequenceDiagram
-    participant Caller as Command line (slice 5)
+    participant Caller as Command line (section 12)
     participant DS as DataSources
     participant Fire as FireDataSource
     participant Air as AirQualitySource
@@ -995,7 +998,7 @@ Decisions:
 - **Known limit:** the time given to `fetch` and the evaluator's clock are
   separate. They must agree, or the age limits drop what was fetched and a
   fire can vanish rather than show as missing data. The command line
-  (slice 5) evaluates with a clock fixed at the same time it fetches for.
+  (section 12) evaluates with a clock fixed at the same time it fetches for.
   Rejected for now: passing the time to `ChainEvaluator.evaluate`, which
   would change its interface in a slice about sources.
 - **Known limit:** the one-day lookback is fixed. A monitor quiet for more
@@ -1173,3 +1176,82 @@ Decisions:
   line. An index by time can come later if the server needs one.
 - **Known limit:** when an observation is outside the recording, the
   problem names the observation but not its line.
+
+## 12. Command line
+
+Package `cli` in `sparkpoint-server` holds the first runnable part of
+SparkPoint: the `evaluate` command, which evaluates a chain against a
+recording at one time. It needs no network access and no API keys.
+
+```text
+java -jar sparkpoint.jar evaluate <chain.xml> --rules <rules.xml> --replay <recording folder> --at <time>
+```
+
+The options can come in any order, and all are required. `--at` is a UTC time
+ending in `Z`, such as `2024-07-25T19:00:00Z`, as in a recording.
+
+```mermaid
+flowchart TD
+    Args[arguments] --> Parse{a complete command?}
+    Parse -->|no| E2[what is wrong + usage<br/>exit code 2]
+    Parse -->|yes| Read[Read the chain, the rules and the recording]
+    Read --> Usable{all usable?}
+    Usable -->|no| E1[the problems found in each file<br/>exit code 1]
+    Usable -->|yes| Fetch[Fetch for the area of interest at the given time]
+    Fetch --> Eval[Evaluate with a clock fixed at the same time]
+    Eval --> Report[Print the report<br/>exit code 0]
+```
+
+`CommandLine` runs these steps, `EvaluateArguments` reads the arguments, and
+`EvaluationReport` turns a `ChainEvaluation` into text. The report goes to
+standard output and problems go to standard error.
+
+### Report
+
+The chain impact comes first, then the nodes and the routes in the chain
+file's order. Shortened from the test chain:
+
+```text
+IMPACT  3 of 5 nodes affected (1 disrupted, 2 delayed); 1 on watch; 3 with missing data; longest delay 74.75 h
+
+NODE     STATUS     DELAY    WHY
+hives    WATCH      -        air quality AQI 154 (limit 101); air quality forecast AQI 95 (limit 90)
+store    DELAYED    74.75 h  upstream huller delayed; missing: air quality forecast (no air-quality forecast within 10 km)
+
+ROUTE              STATUS     WHY
+bees -> orchard    DISRUPTED  route fire proximity 3.3 km (limit 4 km)
+huller -> store    CLEAR      -
+```
+
+`WHY` lists every reason, then all missing data, or `-` when there is
+neither. Distances are rounded to 0.1 km and hours to 0.01 h.
+
+Decisions:
+
+- **One row per node or route** (Sam's decision, 2026-12-24). The status
+  columns line up and can be scanned quickly. Rejected: reasons on indented
+  lines of their own, which are easier to read when there are many but make
+  the report several times longer.
+- **Missing data is repeated in full at every node and route** (Sam's
+  decision, 2026-12-24), so no row looks plainly clear when nobody could see
+  into it. Rejected: giving the source's reason once at the top.
+- **The exit code says whether the chain could be evaluated, not how it is
+  doing.** A disrupted chain exits with 0. Rejected: a code per status, which
+  a script could confuse with a failure.
+- **The problems in all three inputs are reported together**, each starting
+  with its file or folder. Each reader decides how many it can find in one go:
+  a recording, for example, stops at its first observation outside its area.
+  Whether the area around the chain is supported is checked only once every
+  input is usable. Bad arguments stop at the first one, with the usage text.
+- **One runnable jar, built by the Maven Shade plugin** (Sam's decision,
+  2026-12-24), so `java -jar` is all a user needs. Rejected: a class path
+  typed by hand, and a shell script, which would not run on Windows.
+- **Arguments are read by hand.** There is one command with four values, and
+  a library would be the server's first dependency beyond core.
+- **Known limit:** when a recording does not cover the area or time asked
+  for, the same long reason fills every row. The coordinates in it are not
+  rounded.
+- **Known limit:** a recording file that is not UTF-8 text is reported with
+  the folder but not which of its files it is.
+- **Known limit:** the report names the rule, measured value and limit, but
+  not when or where the observation behind it was made.

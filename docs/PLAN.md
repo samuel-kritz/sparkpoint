@@ -181,7 +181,7 @@ diagrams are written.
 | 4 | **Server** | Concurrent poll scheduler, SQLite history, change detection, publisher, trend | Poll-cycle sequence diagram; schema |
 | 5 | **RPC** | `.proto` contract, gRPC service with status stream, server `main` | RPC sequence diagram |
 | 6 | **Dashboard** | Status table, hand-drawn map, detail pane, timeline, alerts, replay controls, editing route delay estimates | Client structure; screenshots |
-| 7 | **Polish and demo** | Outlook view, demo script, packaged launchers, final documentation pass | Demo walkthrough |
+| 7 | **Polish and demo** | Outlook view, demo script, packaged launchers for the server and dashboard, final documentation pass | Demo walkthrough |
 
 The first runnable demo arrives at the end of Milestone 3 (command line), and
 the first end-to-end client-server demo at the end of Milestone 6.
@@ -206,7 +206,7 @@ in the [glossary](CONTEXT.md).
 | 2 | Observation age | Core: required `fireDetectionMaxAgeHours` (recommended 24) and `airQualityMaxAgeHours` (recommended 3) in `rules.xml`; older observations are ignored. A forecast counts until its day ends. |
 | 3 | Source interfaces | Core `source` package: `FireDataSource` and `AirQualitySource`, returning `Fetched` or `Unavailable`. Observations carry which kinds were unavailable, and rules report that as missing data. This also closes the gap where `FireProximityRule` cannot report missing data. Added on 2026-12-15: `DataSources` asks each source for the window the age limits allow, and the air-quality rule names a nearby monitor whose readings are all outdated. |
 | 4 | Recording and replay | New `sparkpoint-server` module: the recording format (a folder with a manifest, `recording.xml`, that also says whether forecasts were recorded, plus `fire-detections.csv` and `air-quality-readings.csv`), replay sources, contract tests shared by every source, and a small hand-made test recording. |
-| 5 | Command line | `evaluate chain.xml --rules rules.xml --replay <dir> --at <instant>`, printing plain text: chain impact, then nodes, then routes. |
+| 5 | Command line | `evaluate chain.xml --rules rules.xml --replay <dir> --at <instant>`, printing plain text: chain impact, then a table of nodes, then a table of routes. Packaged as one runnable jar, `sparkpoint.jar` (Sam's decision, 2026-12-24, brought forward from Milestone 7). |
 | 6 | Recorder | Builds a recording from the bulk files; checks in `samples/recordings/park-fire-2024/`. |
 | 7 | Timeline | The command line steps through time and prints only changes; an end-to-end golden-file test. |
 | 8 | Live FIRMS | Adapter for VIIRS NOAA-20 and NOAA-21 near-real-time data. Needs the map key; one real response is recorded as a test fixture. |
