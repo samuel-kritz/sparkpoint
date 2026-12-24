@@ -16,6 +16,9 @@ by hand instead.
 0. **Read the issue** (`gh issue view N`) and check it is not blocked. Look up
    the terms it uses in `docs/CONTEXT.md`; if the slice needs a new or
    changed term, use the `domain-modeling` skill to settle it.
+   Read only what the slice needs: search first, then open the parts of files
+   that matter, and look up sections of `docs/DESIGN.md` by heading. Do not
+   print whole test files or long diffs.
 
 1. **Sync.** `git fetch`, then branch from `origin/main`. Branch from another
    open branch only if this slice needs its code, and say so in the pull
@@ -51,7 +54,9 @@ by hand instead.
    - How it was tested (counts, the deliberate breaks and their results, and
      honestly whether tests were seen failing before passing)
    - Where to look hardest
-10. **Report** to Sam: the link, what to scrutinise, anything unverified.
+10. **Report** to Sam: the link, what to scrutinise, anything unverified. If
+    this was the milestone's last slice, say that its review comes next:
+    `/milestone N review` in a new session, once this is merged.
 
 A docs-only slice skips steps 3, 4 and 6, and says so in the pull request.
 
