@@ -131,6 +131,20 @@ class TimelineCommandTest {
     }
 
     @Test
+    void showsTheSameRuleCrossingItsNextLevel() throws IOException {
+        // Nothing is upstream of hives, so the air-quality rule is all that changes there.
+        record("", """
+                2024-07-25T12:00:00Z,39.73,-121.84,154,observed
+                2024-07-25T18:00:00Z,39.73,-121.84,205,observed
+                """);
+
+        Result result = timeline("2024-07-25T12:00:00Z", "2024-07-25T18:00:00Z", "6h");
+
+        assertThat(step(result, "2024-07-25T18:00:00Z"))
+                .contains("\nhives   WATCH -> DISRUPTED  -      air quality AQI 205 (disrupted from 201); " + NO_FORECAST);
+    }
+
+    @Test
     void showsDataThatStopsBeingMissing() throws IOException {
         record("", "2024-07-25T12:00:00Z,39.73,-121.84,62,observed\n");
 
