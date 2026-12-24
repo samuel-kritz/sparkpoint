@@ -3,11 +3,9 @@ package io.github.samuelkritz.sparkpoint.cli;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import java.io.ByteArrayOutputStream;
+import io.github.samuelkritz.sparkpoint.cli.CommandRun.Result;
 import java.io.IOException;
-import java.io.PrintStream;
 import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -28,20 +26,8 @@ class CommandLineTest {
     /** The end of the recording's span, the only time a full day of readings lies inside it. */
     private static final String AT = "2024-07-26T00:00:00Z";
 
-    private record Result(int exitCode, String out, String err) {}
-
     private static Result run(String... args) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ByteArrayOutputStream err = new ByteArrayOutputStream();
-        int exitCode = CommandLine.run(
-                args,
-                new PrintStream(out, true, StandardCharsets.UTF_8),
-                new PrintStream(err, true, StandardCharsets.UTF_8));
-        return new Result(exitCode, text(out), text(err));
-    }
-
-    private static String text(ByteArrayOutputStream bytes) {
-        return bytes.toString(StandardCharsets.UTF_8).replace(System.lineSeparator(), "\n");
+        return CommandRun.of(args);
     }
 
     private static String resource(String name) {
@@ -109,6 +95,20 @@ class CommandLineTest {
         assertThat(result.exitCode()).isZero();
     }
 
+    @Test
+    void evaluatesTheSampleChainAgainstTheParkFireRecording() {
+        String samples = Path.of("..", "samples").toString();
+        Result result = run("evaluate", samples + "/almond-chain.xml", "--rules", samples + "/rules.xml",
+                "--replay", samples + "/recordings/park-fire-2024", "--at", "2024-07-25T12:00:00Z");
+
+        // The distance was worked out from the recording by a separate script, not with SparkPoint.
+        assertThat(result.out()).contains("orchard-chico  DELAYED  72 h     fire proximity 7.4 km (limit 25 km); ");
+        // The recording covers the whole chain: only forecasts, which it does not have, are unavailable.
+        assertThat(result.out()).contains("the recording has no air-quality forecasts")
+                .doesNotContain("fire detections were unavailable", "measured air quality was unavailable");
+        assertThat(result.exitCode()).isZero();
+    }
+
     @ParameterizedTest
     @MethodSource("badArguments")
     void refusesBadArgumentsSayingWhatIsWrongAndHowToUseIt(List<String> args, String problem) {
@@ -116,6 +116,8 @@ class CommandLineTest {
 
         assertThat(result.err()).isEqualTo(problem + "\n"
                 + "usage: evaluate <chain.xml> --rules <rules.xml> --replay <recording folder> --at <time>\n"
+                + "       record --fires <FIRMS file> [--fires <FIRMS file> ...] --air <AirNow folder>\n"
+                + "              --area <south,west,north,east> --from <time> --to <time> --out <new folder>\n"
                 + "       <time> is in UTC, such as 2024-07-25T19:00:00Z\n");
         assertThat(result.out()).isEmpty();
         assertThat(result.exitCode()).isEqualTo(2);

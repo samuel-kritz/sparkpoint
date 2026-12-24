@@ -3,7 +3,6 @@ package io.github.samuelkritz.sparkpoint.cli;
 import io.github.samuelkritz.sparkpoint.chain.InvalidSupplyChainException;
 import io.github.samuelkritz.sparkpoint.chain.SupplyChain;
 import io.github.samuelkritz.sparkpoint.chain.SupplyChainXmlReader;
-import io.github.samuelkritz.sparkpoint.cli.EvaluateArguments.UsageException;
 import io.github.samuelkritz.sparkpoint.geo.BoundingBox;
 import io.github.samuelkritz.sparkpoint.propagation.ChainEvaluation;
 import io.github.samuelkritz.sparkpoint.propagation.ChainEvaluator;
@@ -31,18 +30,24 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * The {@code evaluate} command: evaluates a supply chain with a rules file against a recording, at one
- * time, and prints the result as plain text. It needs no network access and no API keys.
+ * The command line. {@code evaluate} evaluates a supply chain with a rules file against a recording, at
+ * one time, and prints the result as plain text; it needs no network access and no API keys.
+ * {@code record} makes a recording from public bulk files (see {@link RecordCommand}).
  *
- * <p>The exit code says whether the chain could be evaluated, not how it is doing: a disrupted chain
- * still exits with 0. The problems each reader finds in its
- * file or folder are reported together.
+ * <p>The exit code says whether the command could do its work, not how the chain is doing: a disrupted
+ * chain still exits with 0. The problems each reader finds in its file or folder are reported together.
  */
 public final class CommandLine {
 
-    private static final int EVALUATED = 0;
+    private static final int DONE = 0;
     private static final int UNUSABLE_FILES = 1;
     private static final int BAD_ARGUMENTS = 2;
+
+    private static final String USAGE = """
+            usage: evaluate <chain.xml> --rules <rules.xml> --replay <recording folder> --at <time>
+                   record --fires <FIRMS file> [--fires <FIRMS file> ...] --air <AirNow folder>
+                          --area <south,west,north,east> --from <time> --to <time> --out <new folder>
+                   <time> is in UTC, such as 2024-07-25T19:00:00Z""";
 
     private CommandLine() {}
 
@@ -50,17 +55,28 @@ public final class CommandLine {
         System.exit(run(args, System.out, System.err));
     }
 
-    /** Runs the command, printing the report to {@code out} or what is wrong to {@code err}, and gives the exit code. */
+    /** Runs the command, printing its result to {@code out} or what is wrong to {@code err}, and gives the exit code. */
     static int run(String[] args, PrintStream out, PrintStream err) {
-        EvaluateArguments arguments;
         try {
-            arguments = EvaluateArguments.parse(List.of(args));
+            if (args.length == 0) {
+                throw new UsageException("no command given");
+            }
+            List<String> rest = List.of(args).subList(1, args.length);
+            boolean done = switch (args[0]) {
+                case "evaluate" -> evaluate(EvaluateArguments.parse(rest), out, err);
+                case "record" -> RecordCommand.run(RecordArguments.parse(rest), out, err);
+                default -> throw new UsageException("unknown command \"" + args[0] + "\"");
+            };
+            return done ? DONE : UNUSABLE_FILES;
         } catch (UsageException wrong) {
             err.println(wrong.getMessage());
-            EvaluateArguments.USAGE.lines().forEach(err::println);
+            USAGE.lines().forEach(err::println);
             return BAD_ARGUMENTS;
         }
+    }
 
+    /** Whether the chain could be evaluated; if not, {@code err} has been told why. */
+    private static boolean evaluate(EvaluateArguments arguments, PrintStream out, PrintStream err) {
         List<String> problems = new ArrayList<>();
         SupplyChain chain = readFile(arguments.chain(), SupplyChainXmlReader::read, problems);
         RuleSet rules = readFile(arguments.rules(), RulesXmlReader::read, problems);
@@ -75,7 +91,7 @@ public final class CommandLine {
         }
         if (!problems.isEmpty()) {
             problems.forEach(err::println);
-            return UNUSABLE_FILES;
+            return false;
         }
 
         DataSources sources = new DataSources(new ReplayFireSource(recording), new ReplayAirQualitySource(recording));
@@ -84,7 +100,7 @@ public final class CommandLine {
         Clock clock = Clock.fixed(arguments.at(), ZoneOffset.UTC);
         ChainEvaluation evaluation = new ChainEvaluator(rules, clock).evaluate(chain, observations);
         EvaluationReport.lines(evaluation).forEach(out::println);
-        return EVALUATED;
+        return true;
     }
 
     /** What the file holds, or null if it cannot be used; then {@code problems} says why. */

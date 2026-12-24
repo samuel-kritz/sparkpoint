@@ -12,7 +12,8 @@ comes with the reasons behind it. SparkPoint does not predict fire spread.
 
 **Status: early development.** The domain model, the rules, and the
 supply-chain and rules file formats exist, and a command line evaluates a chain
-against a recording (see [Running](#running)). There is no live data yet. See
+against a recording of a real fire (see [Running](#running)). There is no live
+data yet. See
 [samples/almond-chain.xml](samples/almond-chain.xml) for an example chain and
 [samples/rules.xml](samples/rules.xml) for the recommended rule thresholds.
 
@@ -42,10 +43,12 @@ from `pom.xml`.
 ### Running
 
 The build also makes `sparkpoint-server/target/sparkpoint.jar`, which needs only
-Java. This evaluates a small made-up chain against a small made-up recording:
+Java. This evaluates the sample chain on the morning after the 2024 Park Fire
+started, from the [recording](samples/recordings/park-fire-2024/README.md) in
+this repository:
 
 ```bash
-java -jar sparkpoint-server/target/sparkpoint.jar evaluate sparkpoint-server/src/test/resources/chains/chico-hand-made/chain.xml --rules sparkpoint-server/src/test/resources/chains/chico-hand-made/rules.xml --replay sparkpoint-server/src/test/resources/recordings/chico-hand-made --at 2024-07-26T00:00:00Z
+java -jar sparkpoint-server/target/sparkpoint.jar evaluate samples/almond-chain.xml --rules samples/rules.xml --replay samples/recordings/park-fire-2024 --at 2024-07-25T12:00:00Z
 ```
 
 It prints the chain impact, then every node, then every route, each with its
