@@ -2,6 +2,7 @@ package io.github.samuelkritz.sparkpoint.cli;
 
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -93,6 +94,20 @@ final class Options {
             // Reported below, the same as a time that is not in UTC.
         }
         throw new UsageException(option + " must be a UTC time such as 2024-07-25T19:00:00Z, but was \"" + value + "\"");
+    }
+
+    /** A length of time in whole hours or minutes, such as {@code 3h} or {@code 30m}. */
+    Duration interval(String option) throws UsageException {
+        String value = only(option);
+        // Five digits are more than ten years of hours, and far too few to overflow.
+        if (value.matches("[0-9]{1,5}[hm]")) {
+            long number = Long.parseLong(value.substring(0, value.length() - 1));
+            Duration interval = value.endsWith("h") ? Duration.ofHours(number) : Duration.ofMinutes(number);
+            if (interval.isPositive()) {
+                return interval;
+            }
+        }
+        throw new UsageException(option + " must be whole hours or minutes such as 3h or 30m, but was \"" + value + "\"");
     }
 
     static Path pathOf(String value) throws UsageException {

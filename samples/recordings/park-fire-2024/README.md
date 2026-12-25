@@ -4,10 +4,11 @@ A SparkPoint recording of the start of the Park Fire, which began near Chico,
 California, on 24 July 2024. It covers 23 July to 1 August 2024 (UTC), from
 latitude 36.8 to 48.6 and longitude -123.8 to -119.9. That is all of
 [almond-chain.xml](../../almond-chain.xml) and the 100 km around it that
-[rules.xml](../../rules.xml) looks at.
+[rules.xml](../../rules.xml) looks at. It reaches further north than the chain
+does now, because the chain's bee supplier was in Seattle when it was made.
 
 The span starts a day before the fire, because an evaluation needs the day
-before it: use `--at` times from `2024-07-24T00:00:00Z`.
+before it: use `--at` and `--from` times from `2024-07-24T00:00:00Z`.
 
 It holds 16,569 fire detections, 39,730 air-quality readings and 2,989
 air-quality forecasts. The area reaches Washington, so it has the Oregon fires of that week

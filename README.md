@@ -11,8 +11,8 @@ against configurable rules, and propagates the effects downstream. Every status
 comes with the reasons behind it. SparkPoint does not predict fire spread.
 
 **Status: early development.** The domain model, the rules, and the
-supply-chain and rules file formats exist, and a command line evaluates a chain
-against a recording of a real fire (see [Running](#running)). There is no live
+supply-chain and rules file formats exist, and a command line steps a chain
+through a recording of a real fire (see [Running](#running)). There is no live
 data yet. See
 [samples/almond-chain.xml](samples/almond-chain.xml) for an example chain and
 [samples/rules.xml](samples/rules.xml) for the recommended rule thresholds.
@@ -43,9 +43,20 @@ from `pom.xml`.
 ### Running
 
 The build also makes `sparkpoint-server/target/sparkpoint.jar`, which needs only
-Java. This evaluates the sample chain on the morning after the 2024 Park Fire
-started, from the [recording](samples/recordings/park-fire-2024/README.md) in
-this repository:
+Java. The first demo steps the sample chain through the start of the 2024 Park
+Fire, from the [recording](samples/recordings/park-fire-2024/README.md) in this
+repository. No network access or API keys are needed:
+
+```bash
+java -jar sparkpoint-server/target/sparkpoint.jar timeline samples/almond-chain.xml --rules samples/rules.xml --replay samples/recordings/park-fire-2024 --from 2024-07-24T00:00:00Z --to 2024-08-01T00:00:00Z --every 3h
+```
+
+It prints the whole chain at the first time, then only what changed at each step.
+Nothing is affected at first; by midnight UTC on 25 July fires have cut both
+routes from the bee supplier and seven of the eight nodes are delayed.
+
+To see the whole chain at one time instead, here the morning after the fire
+started:
 
 ```bash
 java -jar sparkpoint-server/target/sparkpoint.jar evaluate samples/almond-chain.xml --rules samples/rules.xml --replay samples/recordings/park-fire-2024 --at 2024-07-25T12:00:00Z

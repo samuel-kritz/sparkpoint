@@ -1206,8 +1206,9 @@ Decisions:
 ## 12. Command line
 
 Package `cli` in `sparkpoint-server` holds the first runnable part of
-SparkPoint. This section is about the `evaluate` command, which evaluates a
-chain against a recording at one time; `record` is in section 13. It needs no network access and no API keys.
+SparkPoint. This section is about `evaluate`, which evaluates a chain against
+a recording at one time, and [`timeline`](#timeline), which steps through the
+recording; `record` is in section 13. Neither needs network access or API keys.
 
 ```text
 java -jar sparkpoint.jar evaluate <chain.xml> --rules <rules.xml> --replay <recording folder> --at <time>
@@ -1229,7 +1230,7 @@ flowchart TD
 ```
 
 `CommandLine` runs these steps, `EvaluateArguments` reads the arguments (with
-`Options`, which both commands share), and
+`Options`, which every command shares), and
 `EvaluationReport` turns a `ChainEvaluation` into text. The report goes to
 standard output and problems go to standard error.
 
@@ -1242,11 +1243,11 @@ file's order. Shortened from the test chain:
 IMPACT  3 of 5 nodes affected (1 disrupted, 2 delayed); 1 on watch; 3 with missing data; longest delay 74.75 h
 
 NODE     STATUS     DELAY    WHY
-hives    WATCH      -        air quality AQI 154 (limit 101); air quality forecast AQI 95 (limit 90)
+hives    WATCH      -        air quality AQI 154 (watch from 101); air quality forecast AQI 95 (watch from 90)
 store    DELAYED    74.75 h  upstream huller delayed; missing: air quality forecast (no air-quality forecast within 10 km)
 
 ROUTE              STATUS     WHY
-bees -> orchard    DISRUPTED  route fire proximity 3.3 km (limit 4 km)
+bees -> orchard    DISRUPTED  route fire proximity 3.3 km (disrupted within 4 km)
 huller -> store    CLEAR      -
 ```
 
@@ -1259,6 +1260,9 @@ Decisions:
   columns line up and can be scanned quickly. Rejected: reasons on indented
   lines of their own, which are easier to read when there are many but make
   the report several times longer.
+- **A reason names the level that was crossed** (Sam's decision, 2026-12-24):
+  `watch within 25 km`, `disrupted from 201`. Rejected: `limit 25 km`, which
+  did not say which of a rule's two levels it was.
 - **Missing data is repeated in full at every node and route** (Sam's
   decision, 2026-12-24), so no row looks plainly clear when nobody could see
   into it. Rejected: giving the source's reason once at the top.
@@ -1273,15 +1277,84 @@ Decisions:
 - **One runnable jar, built by the Maven Shade plugin** (Sam's decision,
   2026-12-24), so `java -jar` is all a user needs. Rejected: a class path
   typed by hand, and a shell script, which would not run on Windows.
-- **Arguments are read by hand.** There are two commands with a few options
+- **Arguments are read by hand.** There are three commands with a few options
   each, and a library would be the server's first dependency beyond core.
 - **Known limit:** when a recording does not cover the area or time asked
   for, the same long reason fills every row. The coordinates in it are not
   rounded.
 - **Known limit:** a recording file that is not UTF-8 text is reported with
   the folder but not which of its files it is.
-- **Known limit:** the report names the rule, measured value and limit, but
+- **Known limit:** the report names the rule, measured value and threshold, but
   not when or where the observation behind it was made.
+
+### Timeline
+
+```text
+java -jar sparkpoint.jar timeline <chain.xml> --rules <rules.xml> --replay <recording folder>
+                                  --from <time> --to <time> --every <interval>
+```
+
+The interval is whole hours or minutes, such as `3h` or `30m`. The first step
+is at `--from` and prints the whole report. Each later step prints its time,
+the chain impact, and only the nodes and routes that changed since the step
+before; a step without changes prints nothing. The last line counts the steps,
+so a quiet timeline still shows how far it went.
+
+```mermaid
+flowchart TD
+    First[Evaluate at --from] --> Whole[Print the whole report]
+    Whole --> Next{next step after --to?}
+    Next -->|yes| End[Print the number of steps]
+    Next -->|no| Eval[Evaluate at the next step]
+    Eval --> Compare{reasons or missing data differ<br/>from the step before?}
+    Compare -->|no| Next
+    Compare -->|yes| Changed[Print the time, the impact<br/>and the rows that changed]
+    Changed --> Next
+```
+
+```text
+2024-07-25T00:00:00Z
+IMPACT  7 of 8 nodes affected (0 disrupted, 7 delayed); 0 on watch; 0 with missing data; longest delay 77.25 h
+
+NODE           STATUS            DELAY    WHY
+orchard-chico  CLEAR -> DELAYED  72 h     fire proximity 7.7 km (watch within 25 km); route bees -> orchard-chico disrupted
+huller         DELAYED           72.75 h  upstream orchard-chico delayed; upstream orchard-vina delayed
+```
+
+A row with an arrow changed status. A row without one, like the huller's, kept
+its status, but a reason or missing data came or went.
+
+`CommandLine` steps through the times, `AssessmentChange` decides whether a
+node or route changed, and `EvaluationReport` prints the rows.
+
+Decisions:
+
+- **A change is a reason or missing data that came or went** (Sam's decision,
+  2026-12-24). Reasons are compared by rule and level, or by route and what is
+  wrong on it; missing data by its rule. Rejected: status only, which hides a
+  second problem at a node that is already delayed; and any value at all, which
+  prints a row whenever a distance moves by 0.1 km.
+- **Known limit, from the same decision: a delay that grows is not a change.**
+  In the example, the processor and everything after it go from a few hours'
+  delay to about three days, but they were already delayed by the same
+  neighbour, so only the impact line shows it.
+- **Known limit:** a changed row gives every reason that holds now and does not
+  mark which are new or which ended.
+- **Evaluations are compared, not printed text**, where column widths and the
+  times in an explanation of missing data differ from step to step.
+- **A command of its own** (Sam's decision, 2026-12-24). Rejected: more
+  options on `evaluate`, which would then have two sets that cannot be mixed.
+- **The comparison is in `cli` for now.** The server's change detection
+  (Milestone 4) may need the same one, and it can move to core then.
+- **Known limit:** something that starts and ends between two steps is not
+  shown, and `--to` itself is only evaluated when a step falls on it.
+
+An end-to-end test runs the sample chain over the whole Park Fire recording and
+compares the output with a golden file,
+[park-fire-timeline.txt](https://github.com/samuel-kritz/sparkpoint/blob/main/sparkpoint-server/src/test/resources/golden/park-fire-timeline.txt).
+The first golden file was not copied from SparkPoint: a separate script worked
+it out from the recording's files, with its own distance formulas, and the two
+agreed on every line.
 
 ## 13. Recorder
 
@@ -1330,7 +1403,7 @@ Decisions:
   and warning, since a recording has no way to say it has gaps.
 - **Only detections of vegetation fires are kept** (Sam's decision, 2026-12-24). The yearly
   files mark volcanoes, other fixed heat sources on land, and offshore ones.
-  With them, the sample chain's apiary in Seattle would have a heat source
+  With them, a node in Seattle would have a heat source
   within 5 km on six of the recording's nine days. Live data has no such mark, so the replay is a little
   cleaner than a live run.
 - **A daily forecast file is refused as an hourly one is**: when it is missing,
